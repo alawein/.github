@@ -16,10 +16,16 @@ def claude_step(doc: dict) -> dict:
     raise AssertionError("no claude-code-action step")
 
 
+def require_subprocess_scrub(step: dict) -> None:
+    value = str(step.get("env", {}).get("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB", ""))
+    if value != "1":
+        raise ValueError(f"expected CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1, got {value!r}")
+
+
 class ClaudeReviewIsolation(unittest.TestCase):
     def test_subprocess_env_scrub_is_on(self):
         step = claude_step(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8")))
-        self.assertEqual(str(step.get("env", {}).get("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB")), "1")
+        require_subprocess_scrub(step)
 
     def test_sandbox_is_installed_before_claude(self):
         steps = next(iter(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"].values()))["steps"]
@@ -31,9 +37,10 @@ class ClaudeReviewIsolation(unittest.TestCase):
 
     def test_bad_change_is_caught(self):
         doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-        claude_step(doc).pop("env", None)
-        with self.assertRaises(AssertionError):
-            self.assertEqual(str(claude_step(doc).get("env", {}).get("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB")), "1")
+        step = claude_step(doc)
+        step.pop("env", None)
+        with self.assertRaises(ValueError):
+            require_subprocess_scrub(step)
 
 
 if __name__ == "__main__":
