@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- One sentence with the result first, then the problem and scope. Link an issue or write No-issue: <reason>.
+<!-- One sentence with the result first, then the problem and scope. Link an issue or put No-issue: <reason> on its own line.
 A short `text` diagram when it helps. About 300 words across all sections. -->
 
 ## Testing

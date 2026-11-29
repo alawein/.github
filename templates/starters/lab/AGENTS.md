@@ -74,7 +74,8 @@ never expose secrets.
 
 ## Skills
 
-None yet. A repo skill lives at `.claude/skills/NAME/SKILL.md` and is listed here by name.
+None yet. List skills here by name and path using the
+[shared skill placement guidance](https://github.com/alawein/.github/blob/main/docs/system/agents.md#prompts-and-skills).
 
 ## Known traps
 

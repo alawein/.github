@@ -163,17 +163,22 @@ Format: `type(scope): summary`. GitHub uses it as the squash commit title.
   files do not count. A bigger change is split, or it uses the long checklist in
   [pull-request-checklist.md](../../templates/pull-request-checklist.md).
 - Fill every section of the template for human readers. Write "n/a" and say why
-  if one does not apply. Section completeness is guidance: `pr-policy` validates
-  branch naming, linkage and attribution, not whether every template heading is
-  filled (see [ci.md](../ci.md) on `require-sections`).
-- Ready human PRs link an issue in the Why section, for example `Closes #12`.
-  If no existing tracking issue applies, use `No-issue: <specific reason>` with
+  if one does not apply. The current kit's `pr-policy` validates branch naming,
+  linkage and attribution. It keeps `require-sections` as an ignored input.
+  Callers pinned to the [distribution freeze](../pins.md#pins-to-this-repo) that
+  pass `require-sections: true` also enforce legacy headings such as `Context`
+  and `Testing Evidence`. Check the installed pin before changing templates.
+- Ready human PRs link an issue in the section designated by the repository's
+  PR template, for example `Closes #12`.
+  If no existing tracking issue applies, put `No-issue: <specific reason>` on its own prose line with
   an actual reason, such as `No-issue: shared workflow policy has no existing
   tracking issue`. Empty and placeholder reasons do not qualify; drafts may
   defer linkage. Issue references inside code examples or HTML comments do not
-  qualify. The metadata check proves syntax, not issue existence or a meaningful
-  explanation; owner review checks the exception, including issues-off profiles.
-- Include the real task ID in evidence and, when public-safe, the Why section.
+  qualify. Where enabled, `pr-policy` requires at least three words and 15 characters in the reason. Stock starter
+  workflows check titles with `pr-title`. Owner review checks issue existence and
+  whether the exception is meaningful, including on issues-off profiles.
+- Include the real task ID in evidence and, when public-safe, in the template's
+  issue-link section.
   Do not invent private task IDs or rename branches to add one.
 - Open it as a draft within the selected mode. Mark it ready after passing
   checks and the recorded review of the current diff, within that same mode.
