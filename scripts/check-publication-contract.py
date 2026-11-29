@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Offline publication-contract checks for distributed kit callers.
+"""Offline publication-contract checks for distributed and kit-local callers.
+
+Scans ready-to-copy templates/starters and in-repo ``.github/workflows/*caller*.yml``
+for pin existence, caller permission algebra, and workflow_call input/secrets fit.
 
 Default mode is local and deterministic: it reads the working tree and the
 local git object store. Pass --remote only for an explicit hosted preflight
@@ -56,6 +59,11 @@ def ready_to_copy_yamls() -> list[Path]:
     starters = ROOT / "templates" / "starters"
     paths.extend(sorted(starters.glob("*/.github/workflows/*.yml")))
     return paths
+
+
+def kit_caller_yamls() -> list[Path]:
+    """In-repo workflows that call pinned alawein/.github reusables (kit self)."""
+    return sorted((ROOT / ".github" / "workflows").glob("*caller*.yml"))
 
 
 def git_path_exists(sha: str, relpath: str) -> bool:
@@ -140,9 +148,11 @@ def caller_jobs(doc: dict) -> tuple[dict, dict[str, str]]:
     return jobs, {}
 
 
-def iter_ready_caller_jobs() -> Iterator[tuple[Path, str, dict, str, str, dict]]:
+def iter_caller_jobs_from(
+    paths: list[Path],
+) -> Iterator[tuple[Path, str, dict, str, str, dict]]:
     """Yield (path, job_name, job, workflow, sha, workflow_perms) for kit pins."""
-    for path in ready_to_copy_yamls():
+    for path in paths:
         text = path.read_text(encoding="utf-8")
         doc = load_yaml(text)
         if not isinstance(doc, dict):
@@ -157,9 +167,29 @@ def iter_ready_caller_jobs() -> Iterator[tuple[Path, str, dict, str, str, dict]]
             yield path, name, job, match.group(1), match.group(2), workflow_perms
 
 
+def iter_ready_caller_jobs() -> Iterator[tuple[Path, str, dict, str, str, dict]]:
+    yield from iter_caller_jobs_from(ready_to_copy_yamls())
+
+
+def iter_kit_caller_jobs() -> Iterator[tuple[Path, str, dict, str, str, dict]]:
+    yield from iter_caller_jobs_from(kit_caller_yamls())
+
+
+def iter_all_pinned_caller_jobs() -> Iterator[tuple[Path, str, dict, str, str, dict]]:
+    yield from iter_ready_caller_jobs()
+    yield from iter_kit_caller_jobs()
+
+
+def publication_scan_yamls() -> list[Path]:
+    """YAML files scanned for pin existence (distribution + in-repo kit callers)."""
+    paths = ready_to_copy_yamls()
+    paths.extend(kit_caller_yamls())
+    return paths
+
+
 def check_target_existence(problems: list[str]) -> set[str]:
     pins: set[str] = set()
-    for path in ready_to_copy_yamls():
+    for path in publication_scan_yamls():
         text = path.read_text(encoding="utf-8")
         for workflow, sha, _comment in collect_calls(text):
             pins.add(sha)
@@ -220,7 +250,7 @@ def check_single_freeze(problems: list[str], expected: str | None) -> str | None
 
 
 def check_caller_permissions(problems: list[str]) -> None:
-    for path, name, job, workflow, sha, workflow_perms in iter_ready_caller_jobs():
+    for path, name, job, workflow, sha, workflow_perms in iter_all_pinned_caller_jobs():
         try:
             callee_text = git_show(sha, f".github/workflows/{workflow}")
         except FileNotFoundError:
@@ -239,7 +269,7 @@ def check_caller_permissions(problems: list[str]) -> None:
 
 
 def check_workflow_call_inputs(problems: list[str]) -> None:
-    for path, name, job, workflow, sha, _workflow_perms in iter_ready_caller_jobs():
+    for path, name, job, workflow, sha, _workflow_perms in iter_all_pinned_caller_jobs():
         try:
             callee_text = git_show(sha, f".github/workflows/{workflow}")
         except FileNotFoundError:
@@ -319,7 +349,7 @@ def remote_preflight(problems: list[str], pin: str | None) -> None:
     remote = result.stdout.strip()
     if remote != pin:
         problems.append(f"remote preflight: expected {pin}, got {remote}")
-    for path in ready_to_copy_yamls():
+    for path in publication_scan_yamls():
         text = path.read_text(encoding="utf-8")
         for workflow, sha, _c in collect_calls(text):
             api = subprocess.run(
