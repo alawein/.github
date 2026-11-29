@@ -63,8 +63,9 @@ A repository with code also runs its tests as `node-ci` or `python-ci`.
 - Use the template. Fill in every section, or write n/a and say why. In the
   section designated by the repo's PR template, link the issue with
   `Closes #12` or use `No-issue: <specific reason>` in ready human PR prose.
-  The metadata check validates syntax. Owner review checks that the reason
-  is meaningful. See [delivery](docs/system/delivery.md#pull-requests).
+  Repositories that enable `pr-policy` get a linkage syntax check. The stock
+  starter's `pr-title` checks titles. Owner review checks that the reason is
+  meaningful. See [delivery](docs/system/delivery.md#pull-request-rules).
 - One topic per pull request, about 300 changed lines at most. A bigger or
   riskier change uses the long checklist from the template.
 - Open it as a draft at the first push. Do not stack pull requests on each

@@ -292,7 +292,8 @@ commit SHA and `git show --stat` (plus ≤40-line hunks when needed).
   discovers `.agents/skills/NAME/SKILL.md`. Claude Code uses
   `.claude/skills/NAME/SKILL.md`. Keep one master for a shared skill and
   refresh its tool-specific copies from the master.
-- Shape. One job per skill. The description is one sentence that starts with
+- Shape. One job per skill. Start `SKILL.md` with YAML front matter containing
+  `name` and `description`. The description is one sentence that starts with
   "Use when". Then numbered steps, then a "done" list. Under 100 lines.
 - Content. No secrets. No private names if the repo is public. Link to a doc
   instead of pasting it.
