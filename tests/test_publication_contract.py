@@ -21,6 +21,7 @@ assert _SPEC.loader is not None
 _SPEC.loader.exec_module(pub)
 
 KIT_SHA = "cc3b595f8e9e92a9ed6fc63b3be177cc8a571965"
+CLAUDE_CALLER_PIN = "659e41da34df2ab853ab279408804d8e94d05af9"
 
 
 class PublicationContractTests(unittest.TestCase):
@@ -75,6 +76,35 @@ class PublicationContractTests(unittest.TestCase):
         problems: list[str] = []
         pub.check_workflow_call_inputs(problems)
         self.assertEqual(problems, [])
+
+    def test_kit_caller_yamls_include_claude_review_caller(self):
+        names = {path.name for path in pub.kit_caller_yamls()}
+        self.assertIn("claude-review-caller.yml", names)
+
+    def test_kit_caller_pin_exists_in_local_git(self):
+        self.assertTrue(
+            pub.git_path_exists(
+                CLAUDE_CALLER_PIN, ".github/workflows/claude-review.yml"
+            )
+        )
+        caller = ROOT / ".github/workflows/claude-review-caller.yml"
+        calls = pub.collect_calls(caller.read_text(encoding="utf-8"))
+        self.assertEqual(len(calls), 1)
+        workflow, sha, _comment = calls[0]
+        self.assertEqual(workflow, "claude-review.yml")
+        self.assertEqual(sha, CLAUDE_CALLER_PIN)
+
+    def test_kit_caller_jobs_in_all_pinned_scan(self):
+        paths = {path for path, *_rest in pub.iter_kit_caller_jobs()}
+        self.assertIn(ROOT / ".github/workflows/claude-review-caller.yml", paths)
+
+    def test_freeze_lockstep_excludes_kit_callers(self):
+        kit_pins: set[str] = set()
+        for path in pub.kit_caller_yamls():
+            text = path.read_text(encoding="utf-8")
+            kit_pins.update(sha for _wf, sha, _c in pub.collect_calls(text))
+        self.assertNotIn(KIT_SHA, kit_pins)
+        self.assertEqual(kit_pins, {CLAUDE_CALLER_PIN})
 
     def test_generated_starters_stay_on_freeze_lockstep(self):
         pins = set()
@@ -171,6 +201,8 @@ class PublicationContractScriptSurfaceTests(unittest.TestCase):
         self.assertNotIn("check_withheld_claude", source)
         self.assertNotIn("SAME_REPO_USES_RE", source)
         self.assertIn("iter_ready_caller_jobs", source)
+        self.assertIn("iter_kit_caller_jobs", source)
+        self.assertIn("kit_caller_yamls", source)
 
 
 if __name__ == "__main__":
