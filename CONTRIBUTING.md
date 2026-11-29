@@ -62,7 +62,7 @@ A repository with code also runs its tests as `node-ci` or `python-ci`.
   `fix(parser): handle empty input`.
 - Use the template. Fill in every section, or write n/a and say why. In the
   section designated by the repo's PR template, link the issue with
-  `Closes #12` or use `No-issue: <specific reason>` in ready human PR prose.
+  `Closes #12` in ready human PR prose or add a separate `No-issue: <specific reason>` line.
   Repositories that enable `pr-policy` get a linkage syntax check. The stock
   starter's `pr-title` checks titles. Owner review checks that the reason is
   meaningful. See [delivery](docs/system/delivery.md#pull-request-rules).

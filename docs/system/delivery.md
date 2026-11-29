@@ -170,11 +170,11 @@ Format: `type(scope): summary`. GitHub uses it as the squash commit title.
   and `Testing Evidence`. Check the installed pin before changing templates.
 - Ready human PRs link an issue in the section designated by the repository's
   PR template, for example `Closes #12`.
-  If no existing tracking issue applies, use `No-issue: <specific reason>` with
+  If no existing tracking issue applies, put `No-issue: <specific reason>` on its own prose line with
   an actual reason, such as `No-issue: shared workflow policy has no existing
   tracking issue`. Empty and placeholder reasons do not qualify; drafts may
   defer linkage. Issue references inside code examples or HTML comments do not
-  qualify. `pr-policy` checks linkage syntax where enabled. Stock starter
+  qualify. Where enabled, `pr-policy` requires at least three words and 15 characters in the reason. Stock starter
   workflows check titles with `pr-title`. Owner review checks issue existence and
   whether the exception is meaningful, including on issues-off profiles.
 - Include the real task ID in evidence and, when public-safe, in the template's
