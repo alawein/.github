@@ -310,7 +310,7 @@ jobs:
 
           # GitHub conversation comments have no conditional revision precondition.
           {
-            printf '### Claude review\n\nPolicy checkout: `%s`\nPR base: `%s`\nPR head: `%s`\nModel: `%s`\n\n' \
+            printf '### Claude review\n\nPolicy checkout: %s\nPR base: %s\nPR head: %s\nModel: %s\n\n' \
               "$POLICY_SHA" "$BASE_SHA" "$HEAD_SHA" "$MODEL"
             printf '%s\n' "$advisory"
           } | gh pr comment "$PR_NUMBER" --repo "$REPO" --body-file - ||
