@@ -1,10 +1,9 @@
 # Review instructions
 
 Review-only rules for this repository. Kilo Code reads this file from the base branch, CodeRabbit reads it through
-`knowledge_base.code_guidelines`, and the planned `claude-review.yml` prompt
-(reusable workflow on `main`, consumer template withheld until a freeze contains
-it — see `templates/workflows/claude-review.WITHHELD.md`) will tell Claude to
-read it. Codex reads the `## Review guidelines` section of `AGENTS.md`, and
+`knowledge_base.code_guidelines`, and the live `claude-review.yml` on `main`
+(consumer template withheld until a freeze contains it — see
+`templates/workflows/claude-review.WITHHELD.md`) tells Claude to read it. Codex reads the `## Review guidelines` section of `AGENTS.md`, and
 Bugbot reads `.cursor/BUGBOT.md`; both point here. Reviewers read this file from
 the base branch, so merge a change here before relying on it.
 

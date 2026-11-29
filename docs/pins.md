@@ -64,3 +64,21 @@ adopt this freeze. The hygiene workflow checks out reviewed audit source
 `98c7496007ae504a3509be1c29d02afa87640aca` and runs it with `--token-limited`.
 For published pins, use the full SHA with a `# vX.Y.Z` comment so dependency updates
 can propose the next bump. To bump, see [ci.md](ci.md), "Bump a pin".
+
+## Same-repo `$/` vs remote pins (kit on `main`)
+
+Reviewed `main` at the freeze SHA (`cc3b595…`) is what distributed templates and
+starters copy; live `main` may carry additional kit-only workflows (Claude review,
+gate-collapse slash producers, policy split) until the owner cuts a new freeze or
+release. Do not confuse "docs describe current kit behavior" with "every consumer
+pin is already on that commit."
+
+| Call site | Pin form | When |
+| --- | --- | --- |
+| Kit `ci.yml`, `policy.yml`, `hygiene-weekly.yml`, `check-links-nightly.yml` | `$/.github/workflows/<name>.yml` | Same-repository self-tests always exercise the workflow tree at the current revision. Gate tests assert these refs. |
+| Kit `claude-review-caller.yml` | `alawein/.github/.github/workflows/claude-review.yml@<full-sha> # vX.Y.Z` | Cross-repo reusable call; must pin a reviewed commit on `alawein/.github`. Bump when the callee changes and republication or owner repin is authorized. |
+
+Current kit integration pin for Claude review: `v1.5.7` at
+`659e41da34df2ab853ab279408804d8e94d05af9` (matches
+`.github/workflows/claude-review-caller.yml` on `main`). Consumer copies must use
+the same SHA pattern, not `$/`, until they call from the same repo.

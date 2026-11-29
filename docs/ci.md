@@ -50,17 +50,24 @@ CI run.
 | tool in Python, lab | `python.yml` | `python-ci` |
 | site | `site.yml` | `node-ci` |
 
-| Reusable workflow | Check it backs | Runs |
-| --- | --- | --- |
-| `lint-markdown.yml` | `markdown-lint` | Every class |
-| `check-links.yml` | `link-check` | Every class |
-| `lint-actions.yml` | `actionlint` | Every class |
-| `pr-title.yml` | `pr-title` | Every class |
-| `pr-policy.yml` | `pr-policy` (opt-in) | Branch and ready-PR linkage metadata |
-| `lint-zizmor.yml` | `zizmor` (kit only) | Offline zizmor audit of `.github/workflows` |
-| `hygiene.yml` | Advisory scheduled report | Read-only repository observations |
-| `node-ci.yml` | `node-ci` | `npm ci`, lint, test, build |
-| `python-ci.yml` | `python-ci` | uv or pip, ruff, pytest |
+| Reusable workflow | Consumer required name | Kit `kit_self` name (this repo) | Runs |
+| --- | --- | --- | --- |
+| `lint-markdown.yml` | `markdown-lint` | `run-markdown-lint / lint` | Every class |
+| `check-links.yml` | `link-check` | `run-link-check / lint` | Every class |
+| `lint-actions.yml` | `actionlint` | `run-actionlint / lint` | Every class |
+| `lint-zizmor.yml` | — (kit workflow only) | `run-zizmor / lint` | Offline zizmor audit of `.github/workflows` |
+| (metadata job in `ci.yml`) | — | `metadata-tests` | Kit self fast/heavy metadata suite |
+| `pr-title.yml` | `pr-title` | `pr-title` | Every class |
+| `pr-policy.yml` | `pr-policy` (opt-in) | `pr-policy` | Branch and ready-PR linkage metadata |
+| `hygiene.yml` | Advisory scheduled report | Advisory (not required) | Read-only repository observations |
+| `node-ci.yml` | `node-ci` | — (not in kit_self) | `npm ci`, lint, test, build |
+| `python-ci.yml` | `python-ci` | — (not in kit_self) | uv or pip, ruff, pytest |
+
+Consumers need the **bare** name in rulesets; each distributed caller ends with
+thin always-report gate jobs that wait on the reusable producer and report the
+bare name. This kit's live ruleset lists **seven** `kit_self` contexts (four slash
+lint producers, plain `metadata-tests`, and bare policy gates). Do not add thin
+lint gate jobs on kit `ci.yml`; the slash names are the required contexts.
 
 CodeQL is not a workflow here. Turn it on with GitHub's default setup
 (Settings, Code security) on public repos.
@@ -252,10 +259,12 @@ repin. Copy templates and run helpers from the same reviewed revision you pin.
 4. Copy [hygiene-weekly.yml](../templates/workflows/hygiene-weekly.yml) beside
    CI. Its `uses:` pins the same release. It has no `kit-ref`; the released
     workflow uses v1.3.0's independently reviewed literal audit-source pin above.
-5. Set hygiene's `expected-required-checks` to current effective contexts:
-   the original four, plus `node-ci` or `python-ci` for code classes. Add
-   `pr-policy` only after its live required-context promotion. The kit caller
-   expects all five contexts; the distributed template starts with four.
+5. Set hygiene's `expected-required-checks` to current effective contexts.
+   Distributed consumers start from the original four `fleet_base` names, add
+   `node-ci` or `python-ci` for code classes, and add `pr-policy` only after its
+   live required-context promotion. The kit's `hygiene-weekly.yml` caller passes
+   all **seven** `kit_self` names from `rulesets/checks.json` (slash lint
+   producers, `metadata-tests`, `pr-title`, `pr-policy`).
 6. Run actionlint on the complete assembled workflows and the consumer's
    existing checks. Observe an eligible successful PR policy check at the
    current head before changing live required contexts.
@@ -297,19 +306,31 @@ For a manual 20-PR review sample, use the
 [review observations template](../templates/agent/review-observations.template.md).
 Record measured results and source evidence; no automated writes or spend.
 
-## Check names and gate jobs
+## Check names: consumers vs this kit
 
-A called workflow reports its checks as `<caller job> / <called job>`, for
-example `run-markdown-lint / lint`. Consumer rulesets need the bare name, so
-each distributed caller ends with small gate jobs named exactly `markdown-lint`,
-`link-check`, `actionlint`, and `pr-title` (plus `node-ci` or `python-ci`). A
-gate passes only if the job it waits on passed. `pr-title` also passes when the
-title check is skipped, which happens on push to `main`.
+GitHub reports a reusable workflow as `<caller job> / <called job>` (for example
+`run-markdown-lint / lint`).
 
-This kit repo is different: its live ruleset requires the slash names for the
-four lint producers (see `kit_self` in `rulesets/checks.json`) and does not run
-thin CI gate jobs. Policy still uses bare always-report gates for `pr-title`
-and `pr-policy`.
+**Consumers** keep **bare** names in rulesets (`fleet_base`). Each stub ends with
+small gate jobs named exactly `markdown-lint`, `link-check`, `actionlint`, and
+`pr-title` (plus `node-ci` or `python-ci` when the class has code). A gate passes
+only if the job it waits on passed. `pr-title` also passes when the title producer
+is skipped on push to `main`.
+
+**This kit** requires **seven** contexts in `kit_self` (`rulesets/checks.json`):
+
+1. `run-markdown-lint / lint`
+2. `run-link-check / lint`
+3. `run-actionlint / lint`
+4. `run-zizmor / lint`
+5. `metadata-tests`
+6. `pr-title`
+7. `pr-policy`
+
+Kit `ci.yml` calls reusables directly in jobs named for slash reporting; there are
+no thin `always()` lint gate jobs on kit CI. `policy.yml` keeps bare always-report
+gates for `pr-title` and `pr-policy`. The mapping table in "Which workflow runs
+where" is the single consumer-vs-kit name reference.
 
 Consumer bare names stay identical in every stub, the `fleet_base` rulesets,
 `setup-repo.ps1`, and `verify-repo.ps1`. The profile repo runs the same four
@@ -364,8 +385,9 @@ Before cutting a kit freeze advance or release tag that redistributes templates:
 ## Permission rules
 
 - Every workflow sets `permissions: contents: read` at the top. Raise a
-  permission per job, never for the whole file. A job that needs no token
-  (the gate jobs) sets `permissions: {}`.
+  permission per job, never for the whole file. **Consumer** thin gate jobs that
+  only wait on a producer set `permissions: {}`. Kit lint producers are normal
+  jobs with `contents: read` (no separate gate wrappers).
 - A reusable workflow can only lower what its caller grants. If a callee needs
   more than the caller job has, the call fails. So the caller job must grant
   `pull-requests: read` for `pr-title.yml`.
@@ -577,10 +599,11 @@ rules apply to any caller of the kit.
 
 ## Decisions
 
-- Decision: consumer gate jobs carry the required bare check names. Why: a
-  called job reports as `caller / called`, and consumer rulesets need the bare
-  names. The kit itself requires the slash names so it can drop four thin
-  always() CI gates.
+- Decision: consumer gate jobs carry the required bare check names; the kit
+  requires slash producer names instead of thin lint gates. Why: called jobs
+  report as `caller / called`, while consumer rulesets still list bare names.
+  Kit `kit_self` lists slash lint producers so duplicate always() gates were
+  removed without losing required contexts.
 - Decision: `pr-title.yml` sets no custom regex. Why: the profile repo uses the
   action's defaults, and this kit must match it.
 - Decision: npm only in `node-ci.yml`. Why: every current repo uses npm, and
@@ -593,9 +616,10 @@ rules apply to any caller of the kit.
   green run hard to reproduce.
 - Decision: the site stub matches the TypeScript tool stub. Why: Vercel builds
   and deploys, so CI only proves that lint, tests, and the build pass.
-- Decision: stub pins use an all-zero SHA until the first commit exists. Why:
-  `alawein/.github` has no SHA yet, and a zero SHA fails loudly instead of
-  running unpinned code.
+- Decision: stub pins used an all-zero SHA until the first commit existed (done
+  `v1.0.0`, 2026-09-30). Why: a zero SHA fails loudly instead of running
+  unpinned code. New stubs must not regress to placeholders after the first
+  reviewed release.
 
 ## Local commit-msg hook
 

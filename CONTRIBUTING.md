@@ -26,10 +26,13 @@ How a repo is shaped and named is in
 
 ## Run the checks
 
-The repository README lists its own test and lint commands. Run them before
-you push. CI runs the same ones.
+In **this kit repo**, run `just check` from the root (`just lint`, `just test`,
+and `just build` for individual steps). That matches CI Markdown and offline
+link gates plus the docs build step. Other repositories run the commands in their
+README; CI still runs the shared workflows.
 
-Every repository also runs these shared checks on each pull request:
+Every consumer repository runs these **bare** required check names on each pull
+request (thin gate jobs report the bare names rulesets require):
 
 | Check | What it covers | Local command |
 | --- | --- | --- |
@@ -37,6 +40,10 @@ Every repository also runs these shared checks on each pull request:
 | link-check | Links in Markdown files | `lychee './**/*.md'` |
 | actionlint | Workflow files | `actionlint` |
 | pr-title | PR title format | See "Pull requests" below |
+
+This repository's ruleset uses **slash** producer names instead (`run-markdown-lint
+/ lint`, and the other `run-* / lint` contexts), plus `metadata-tests`, `pr-title`,
+and `pr-policy` — seven contexts total. See [CI](docs/ci.md).
 
 A repository with code also runs its tests as `node-ci` or `python-ci`.
 
