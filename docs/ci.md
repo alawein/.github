@@ -198,7 +198,7 @@ language from the repo name.
 to the original four contexts; it has no `kit-ref` input. Callers pin the reviewed
 workflow release SHA on `uses:`. Released v1.3.0 separately pins audit source to
 implementation commit `ce04a21e332e42c3137b26f3becb0de77086b6cb`.
-The current source workflow pins main commit `98c7496007ae504a3509be1c29d02afa87640aca`.
+The current source workflow pins main commit `d85ba1585e9a46f81c9ae450528f480c07753d6b`.
 Its audit script bytes match the reviewed PR head, and it runs with
 `--token-limited`; the kit's local weekly caller uses it after merge. Unchanged v1.3.0 callers
 retain the released implementation. Caller input cannot select executable code.

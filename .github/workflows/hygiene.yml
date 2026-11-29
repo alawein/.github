@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: alawein/.github
-          ref: 98c7496007ae504a3509be1c29d02afa87640aca
+          ref: d85ba1585e9a46f81c9ae450528f480c07753d6b
           path: _kit
           persist-credentials: false
       - name: Set up Python
