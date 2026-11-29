@@ -46,8 +46,9 @@ Distributed callers and starters freeze to reviewed `main` commit
 `cc3b595f8e9e92a9ed6fc63b3be177cc8a571965` (observed 2026-11-17 via
 `gh api repos/alawein/.github/commits/main --jq .sha`). Their `kit-ref` values match
 the reusable workflow SHA. Trailing comments remain `# quality gates` until a release
-tag is cut; then switch comments to `# vX.Y.Z`. Code starters opt into mandatory lint;
-the policy fragment opts into complete review evidence. `tests/test_workflow_gates.py`
+tag is cut, then switch comments to `# vX.Y.Z`. Code starters opt into mandatory lint.
+The policy fragment enables `pr-policy`. At this freeze, section checks need
+the caller to pass `require-sections: true`. `tests/test_workflow_gates.py`
 and `tests/test_publication_contract.py` check that ready-to-copy templates pin one
 revision, so caller pins and `kit-ref` values change together.
 
