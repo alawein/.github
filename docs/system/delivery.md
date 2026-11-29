@@ -41,7 +41,7 @@ for their original scope, rather than permission for a new task.
  publish as the selected task mode permits
      |
      v
- checks run on every push                four shared checks + tests
+ checks run on every push                fleet_base (+ language when coded); kit: seven contexts
      |
      v
  self-review, then a fresh-agent review  board: Review
@@ -89,8 +89,12 @@ detail.
 - Make commits locally and sign them (`git commit -S`). Rulesets require signed
   commits, and a commit made through the API is unsigned, so its PR stays blocked.
 - The PR body links an issue or has a `No-issue: <reason>` line.
-- Open the PR, mark it ready, then run `gh pr merge --auto --squash`. Squash is
-  the only merge method, and GitHub deletes the remote branch on merge.
+- Open the PR and mark it ready when checks and review are in place for the
+  selected [task mode](agents.md#safety-floor). Use `gh pr merge --auto --squash`
+  only in mode (c) when autonomous merge is in scope for that task; modes (a)
+  and (b) need explicit owner merge approval even when checks and review are
+  green. Squash is the only merge method, and GitHub deletes the remote branch on
+  merge.
 - After merges, run `pwsh scripts/repo-sweep.ps1 clean` to preview and `clean -Apply`
   to remove merged local branches and their clean worktrees. It never forces,
   fetches, or deletes ignored or untracked files.
@@ -99,8 +103,9 @@ detail.
   topic branches, stashes, and missing worktree folders.
 - Rerunning a failed check reuses the old PR body. After editing the body, let the
   edit start the run; do not rerun the old one.
-- Where a repo requires an `independent-review` status, post it only after a fresh
-  isolated review of the current head passes.
+- A second agent session reviews the current head before merge (see the flow
+  table). The kit does not define a GitHub check named `independent-review`; use
+  reviewer tools and the recorded review step instead.
 
 ## Branches, commits, and pull requests
 
@@ -157,8 +162,10 @@ Format: `type(scope): summary`. GitHub uses it as the squash commit title.
 - One topic per PR, about 300 changed lines or fewer. Lockfiles and generated
   files do not count. A bigger change is split, or it uses the long checklist in
   [pull-request-checklist.md](../../templates/pull-request-checklist.md).
-- Fill every section of the template. Write "n/a" and say why if one does not
-  apply.
+- Fill every section of the template for human readers. Write "n/a" and say why
+  if one does not apply. Section completeness is guidance: `pr-policy` validates
+  branch naming, linkage and attribution, not whether every template heading is
+  filled (see [ci.md](../ci.md) on `require-sections`).
 - Ready human PRs link an issue in the Why section, for example `Closes #12`.
   If no existing tracking issue applies, use `No-issue: <specific reason>` with
   an actual reason, such as `No-issue: shared workflow policy has no existing
