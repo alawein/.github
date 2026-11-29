@@ -1,4 +1,5 @@
-# Class: site (Astro or other npm-built websites deployed on Vercel).
+# Class: site (Astro or another npm-built website).
+# Hosting is a later choice. This workflow does not deploy.
 # Copy to .github/workflows/ci.yml in the repo.
 #
 # The pin after "@" must be a full 40-character commit SHA of alawein/.github.

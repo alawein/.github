@@ -128,6 +128,3 @@ jobs:
       - name: Test reusable workflow behavior
         if: steps.gen.outputs.heavy == 'true'
         run: python -m unittest discover -s tests -p 'test_*.py' -v
-
-  # Railway pool probe moved to railway-pool-probe.yml (weekly + workflow_dispatch).
-  # Thin always() lint gates removed: kit_self requires run-* / lint slash names.

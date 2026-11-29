@@ -1,4 +1,6 @@
 # Class: tool in Python, or lab (uv or pip projects with ruff and pytest).
+# Lab ≡ python CI: templates/starters/lab and templates/starters/python copy this
+# fragment; keep those starter files identical when either changes.
 # Copy to .github/workflows/ci.yml in the repo.
 #
 # The pin after "@" must be a full 40-character commit SHA of alawein/.github.
