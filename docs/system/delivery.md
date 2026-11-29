@@ -166,14 +166,16 @@ Format: `type(scope): summary`. GitHub uses it as the squash commit title.
   if one does not apply. Section completeness is guidance: `pr-policy` validates
   branch naming, linkage and attribution, not whether every template heading is
   filled (see [ci.md](../ci.md) on `require-sections`).
-- Ready human PRs link an issue in the Why section, for example `Closes #12`.
+- Ready human PRs link an issue in the section designated by the repository's
+  PR template, for example `Closes #12`.
   If no existing tracking issue applies, use `No-issue: <specific reason>` with
   an actual reason, such as `No-issue: shared workflow policy has no existing
   tracking issue`. Empty and placeholder reasons do not qualify; drafts may
   defer linkage. Issue references inside code examples or HTML comments do not
   qualify. The metadata check proves syntax, not issue existence or a meaningful
   explanation; owner review checks the exception, including issues-off profiles.
-- Include the real task ID in evidence and, when public-safe, the Why section.
+- Include the real task ID in evidence and, when public-safe, in the template's
+  issue-link section.
   Do not invent private task IDs or rename branches to add one.
 - Open it as a draft within the selected mode. Mark it ready after passing
   checks and the recorded review of the current diff, within that same mode.

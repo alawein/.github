@@ -288,10 +288,10 @@ Plan and diff authoring: do not embed full file bodies in plans. Cite paths and
 ≤40-line hunks. Do not store full `task-*.diff` artifacts for review; record the
 commit SHA and `git show --stat` (plus ≤40-line hunks when needed).
 
-- Where they live. A repo skill lives at `.claude/skills/NAME/SKILL.md`, and
-  `AGENTS.md` lists it by name so any tool can open the file by path. A skill
-  used in many repos has one master in one repo. Every other copy is a copy:
-  never edit a copy, edit the master and recopy.
+- Where they live. List repo skills by name and path in `AGENTS.md`. Codex
+  discovers `.agents/skills/NAME/SKILL.md`. Claude Code uses
+  `.claude/skills/NAME/SKILL.md`. Keep one master for a shared skill and
+  refresh its tool-specific copies from the master.
 - Shape. One job per skill. The description is one sentence that starts with
   "Use when". Then numbered steps, then a "done" list. Under 100 lines.
 - Content. No secrets. No private names if the repo is public. Link to a doc
