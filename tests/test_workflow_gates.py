@@ -19,17 +19,14 @@ if str(TESTS) not in sys.path:
 
 from workflow_gate_contract import (  # noqa: E402
     GateProfile,
-    KitSelfKind,
     LINT_GATE_JOBS,
     POLICY_GATE_JOBS,
     PR_TITLE_RUN,
     SUCCESS_ONLY_RUN,
-    classify_kit_self,
     expected_gate_pass,
     gate_profile,
     gate_result_matrix,
     normalize_gate_run,
-    slash_parts,
 )
 
 
@@ -129,14 +126,8 @@ class LinkGateTests(unittest.TestCase):
 
 
 class CiGateListTests(unittest.TestCase):
-    def test_ci_has_no_thin_always_lint_gates(self):
-        # Slash-name kit_self migration: reusable producers are required directly.
-        gates = sorted(
-            name
-            for name, job in workflow("ci.yml")["jobs"].items()
-            if job.get("if") == "${{ always() }}" and job.get("permissions") == {}
-        )
-        self.assertEqual(gates, [])
+    def test_metadata_tests_is_not_a_thin_always_gate(self):
+        # Slash producers and plain metadata-tests mapping live in test_check_list.KitSelfCopiesTests.
         self.assertNotIn("needs", workflow("ci.yml")["jobs"]["metadata-tests"])
 
     def test_only_policy_workflow_reruns_on_edited(self):
@@ -261,16 +252,11 @@ class GateSkipFailMatrixTests(unittest.TestCase):
 
     def test_ci_has_no_lint_gate_jobs_for_contract_shell(self):
         # Consumer stubs still use LINT_GATE_JOBS bare names; kit CI does not.
-        checks = json.loads((ROOT / "rulesets/checks.json").read_text(encoding="utf-8"))
+        # run-* callers for kit_self slash contexts: test_check_list.KitSelfCopiesTests.
         jobs = workflow("ci.yml")["jobs"]
         for gate_job in LINT_GATE_JOBS:
             with self.subTest(gate=gate_job):
                 self.assertNotIn(gate_job, jobs)
-        for ctx in checks["kit_self"]:
-            if classify_kit_self(ctx) is KitSelfKind.SLASH_PRODUCER:
-                caller, _called = slash_parts(ctx)
-                with self.subTest(caller=caller):
-                    self.assertIn(caller, jobs)
 
     def test_policy_gates_match_contract_and_matrix(self):
         for gate_job in POLICY_GATE_JOBS:
