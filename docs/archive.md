@@ -61,7 +61,8 @@ by hand, then applies these settings by hand:
 - GitHub Apps: none installed. No OAuth apps approved.
 - Member privileges: base permission none; repository creation disabled; forking disabled
   (including private repos).
-- Access: no outside collaborators, no other members, two-factor required.
+- Access: no outside collaborators and no other members. Organization-wide two-factor
+  authentication is optional for `alawein-archive`.
 - Pages: off. No Pages site can be created.
 - Webhooks: none on the org or on any repo. Deploy keys: none.
 - Secrets and variables: none, at org and repo level.
