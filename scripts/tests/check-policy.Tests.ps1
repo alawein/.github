@@ -166,6 +166,19 @@ function Invoke-PolicyScript([string]$Name, [string]$Case, [string]$Repo, [strin
   if (-not $Apply -and $calls -match '(?m)^api\s+-X\s+|(?m)^api\s+--method\s+|(?m)^api\s+.*--input') { throw "$Name attempted a mutation" }
   return [pscustomobject]@{ Out=$output; Code=$code; Calls=$calls }
 }
+function Invoke-ArchiveAudit([string]$Case, [string]$MapPath = '') {
+  $env:FAKE_GH_CASE = $Case
+  Set-Content -LiteralPath $env:FAKE_GH_LOG -Value ''
+  $fixture = (Join-Path $PSScriptRoot 'fake-gh.ps1').Replace("'", "''")
+  $script = (Join-Path $scripts 'audit-archive.ps1').Replace("'", "''")
+  $map = $MapPath.Replace("'", "''")
+  $bootstrap = ". '$fixture'; function global:gh { Invoke-FakeGh @args }; function global:Get-Command { if (`$args[0] -eq 'gh.exe') { [pscustomobject]@{Source='gh'} } else { Microsoft.PowerShell.Core\Get-Command @args } }; & '$script' -Owner alawein-archive -PauseMs 0 -MapPath '$map'; exit `$LASTEXITCODE"
+  $output = (& $pwshPath -NoProfile -Command $bootstrap 2>&1 | Out-String)
+  $code = $LASTEXITCODE
+  $calls = Get-Content -LiteralPath $env:FAKE_GH_LOG
+  if ($calls -match '(?m)^api\s+.*(?:-X|--method|--input|--field|--raw-field)(?:\s|$)') { throw 'archive audit attempted a mutation' }
+  return [pscustomobject]@{ Out=$output; Code=$code; Calls=$calls }
+}
 try {
   # Supplemental-label failure, or weakened canonical validation, must fail these real audit cases.
   $supplemental = Invoke-PolicyScript 'verify-repo.ps1' 'labels-extra' 'alawein/example' 'docs' 'standard'
@@ -343,6 +356,42 @@ try {
   $unknown = Invoke-PolicyScript verify-repo.ps1 labels-missing alawein/example docs standard -Extra @{ ExceptionsFile = (Join-Path $fx 'exceptions-unknown.json') }
   if ($unknown.Out -notmatch '(?m)^NOTE\s+exception matches no check this audit ran: no such check' -or $unknown.Out -match 'matches no check this audit ran: label fix') { throw "an exception naming no real check was not noted: $($unknown.Out)" }
   Write-Host 'PASS: recorded exceptions excuse only their repo and check, stale ones are noted, a bad file stops'
+  $unknown = Invoke-PolicyScript verify-repo.ps1 readback-security-fixes-unreadable alawein/example docs standard
+  if ($unknown.Code -ne 2 -or $unknown.Out -notmatch '(?m)^UNKNOWN\s+Dependabot security updates off:' -or $unknown.Out -match '(?m)^(PASS|FAIL|EXCEPT)\s+Dependabot security updates off:') { throw "unreadable security settings were treated as known: $($unknown.Out)" }
+  $unknown = Invoke-PolicyScript verify-repo.ps1 readback-alerts-unprivileged alawein/example docs standard
+  if ($unknown.Code -ne 2 -or $unknown.Out -notmatch '(?m)^UNKNOWN\s+Dependabot alerts off:') { throw "non-admin alert access was treated as known: $($unknown.Out)" }
+  $unknown = Invoke-PolicyScript verify-repo.ps1 checks-list-unavailable alawein/example tool standard
+  if ($unknown.Code -ne 2 -or $unknown.Out -notmatch '(?m)^UNKNOWN\s+ruleset list readable:' -or $unknown.Out -match '(?m)^FAIL\s+ruleset (?:main-protection|release-tags) exists:') { throw "unreadable ruleset list was judged as absence: $($unknown.Out)" }
+  $unknown = Invoke-PolicyScript verify-repo.ps1 checks-common-fields-missing alawein/example tool standard
+  foreach ($name in @('active','has no bypass actors','target','ref')) {
+    if ($unknown.Code -ne 2 -or $unknown.Out -notmatch "(?m)^UNKNOWN\s+main-protection ${name}:") { throw "an incomplete ruleset field was reported as known: $($unknown.Out)" }
+  }
+  $unknown = Invoke-PolicyScript verify-repo.ps1 checks-file-malformed alawein/example tool standard
+  if ($unknown.Code -ne 2 -or $unknown.Out -notmatch '(?m)^UNKNOWN\s+README.md:' -or $unknown.Out -notmatch '(?m)^UNKNOWN\s+no dependabot.yml:') { throw "an empty success response was treated as proof of file presence: $($unknown.Out)" }
+  $unknown = Invoke-PolicyScript verify-repo.ps1 checks-central-security-malformed alawein/example tool standard
+  if ($unknown.Code -ne 2 -or $unknown.Out -notmatch '(?m)^UNKNOWN\s+SECURITY\.md \(repo or central alawein/\.github\):') { throw "a malformed central response was treated as proof of file presence: $($unknown.Out)" }
+  $good = Invoke-ArchiveAudit archive-clean
+  if ($good.Code -ne 0 -or $good.Out -notmatch '(?m)^PASS ARCHIVE-example\r?$' -or $good.Out -match '(?m)^\s*FAIL.*2FA' -or -not ($good.Calls -match '^api orgs/alawein-archive/repos\?') -or $good.Calls -match '^repo ') { throw "archive audit did not verify the clean fixture with optional 2FA off and REST reads: $($good.Out)" }
+  $drift = Invoke-ArchiveAudit archive-name-drift
+  if ($drift.Code -ne 4 -or $drift.Out -notmatch '(?m)^FAIL unprefixed\r?$' -or $drift.Out -notmatch 'FAIL name prefix') { throw "unexpected archive-org name went unreported: $($drift.Out)" }
+  foreach ($case in @('archive-repo-unreadable','archive-actions-unreadable','archive-actions-incomplete','archive-malformed-hooks','archive-count-string')) {
+    $unknown = Invoke-ArchiveAudit $case
+    if ($unknown.Code -ne 2 -or $unknown.Out -notmatch '(?m)^UNKNOWN ARCHIVE-example\r?$' -or $unknown.Out -match '(?m)^FAIL ARCHIVE-example\r?$') { throw "archive audit treated unverified evidence as known ($case): $($unknown.Out)" }
+  }
+  $unknown = Invoke-ArchiveAudit archive-coverage-unverified
+  if ($unknown.Code -ne 2 -or $unknown.Out -notmatch 'UNKNOWN org:alawein-archive inventory coverage') { throw "non-admin listing was treated as verified archive coverage: $($unknown.Out)" }
+  $map = [IO.Path]::GetTempFileName()
+  try {
+    Set-Content -LiteralPath $map -Value @('new_name,decision','ARCHIVE-example,keep')
+    $known = Invoke-ArchiveAudit archive-homepage-set $map
+    if ($known.Code -ne 0 -or $known.Out -notmatch '(?m)^EXCEPT ARCHIVE-example\r?$' -or $known.Out -notmatch 'EXCEPT homepage empty') { throw "archive map decision did not report EXCEPT: $($known.Out)" }
+    $unknown = Invoke-ArchiveAudit archive-text-incomplete $map
+    if ($unknown.Code -ne 2 -or $unknown.Out -notmatch 'UNKNOWN homepage empty' -or $unknown.Out -notmatch 'UNKNOWN description prefix' -or $unknown.Out -match 'EXCEPT homepage empty') { throw "malformed archive text was treated as known or excused: $($unknown.Out)" }
+    Add-Content -LiteralPath $map -Value 'ARCHIVE-example,clear'
+    $unknown = Invoke-ArchiveAudit archive-homepage-set $map
+    if ($unknown.Code -ne 2 -or $unknown.Out -notmatch 'UNKNOWN: conflicting map decisions' -or $unknown.Out -match 'EXCEPT') { throw "conflicting map decisions excused drift: $($unknown.Out)" }
+  } finally { Remove-Item -LiteralPath $map }
+  Write-Host 'PASS: governance readback distinguishes verified drift, explicit exceptions and unavailable evidence'
   Write-Host 'PASS: fake gh script policy cases and mutation refusal'
 } finally {
   $env:PATH = $savedPath

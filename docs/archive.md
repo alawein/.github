@@ -126,10 +126,15 @@ Historical references require a reviewed exception in the script with the repo o
 
 ### Layer 5: the audit
 
-`scripts/audit-archive.ps1` uses GET requests only. For every repo named `ARCHIVE-*` it checks:
+`scripts/audit-archive.ps1` uses paginated GitHub API GETs. A full
+`-Owner alawein-archive` run checks every visible repository, including one
+missing the expected prefix. Full coverage requires verification of the caller's
+active organization admin membership. Use `-Prefix` for a spot check. Audits of other
+owners select only names matching the chosen prefix.
 
 | Check | Pass when |
 | --- | --- |
+| name | starts with `ARCHIVE-` |
 | archived flag | on |
 | topics | `archived`, `do-not-use`, `stats-only`, and one `origin-<year>` are present |
 | description | starts with `[ARCHIVE]` and a space |
@@ -139,10 +144,16 @@ Historical references require a reviewed exception in the script with the repo o
 | webhooks | 0 |
 | deploy keys | 0 |
 | secret names | 0 (names are counted, values are never read) |
+| variable names | 0 (only the count is retained) |
 | installed apps | 0 for an org. Verify by hand on a personal account (no per-repo API). |
 
-It prints PASS, WARN or FAIL per repo and a summary. It exits 4 when anything fails. Run it after
-every batch and once a month. It never writes.
+PASS means the observed facts meet the standard. FAIL means verified drift.
+EXCEPT marks a homepage retained by an unambiguous owner decision in the map. UNKNOWN
+marks missing or unreadable required evidence. Exit 0 means complete evidence
+with no unexcused drift, exit 4 means confirmed drift with complete evidence,
+and exit 2 means required evidence was unavailable. A run can report both drift
+and unavailable evidence. These checks leave GitHub settings alone. Run the
+audit after every batch and once a month.
 
 ## What an archived repo may still contain
 
