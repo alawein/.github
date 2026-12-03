@@ -13,7 +13,7 @@ on-demand presence, sample-PR verify) is owner-gated outside this kit; this
 page states the target posture only. Account and dashboard Apply remain
 UNVERIFIED until observed.
 
-Revision: `2026-11-25`. Cite these stable IDs with this document's reviewed
+Revision: `2026-12-02`. Cite these stable IDs with this document's reviewed
 revision or digest. Account settings, permissions, billing, entitlement,
 effective configuration and technical enforcement are UNVERIFIED until
 observed directly. Local configuration is not proof of activation or enforcement.
@@ -91,7 +91,7 @@ blocker, major, minor and note levels: `bug:` maps to blocker or major.
 
 | Reviewer | One-shot route and required dormant state | Primary source |
 | --- | --- | --- |
-| Codex | `@codex review` with focus text; security uses `@codex security review`. Keep personal/repo automatic review and auto security review off. Other tasks can write code. | [GitHub review](https://learn.chatgpt.com/docs/third-party/github) |
+| Codex | `@codex review` with focus text; rules come from the `## Code Review Rules` section of `AGENTS.md`; settings live at `chatgpt.com/settings/code-review`; security uses `@codex security review`. Keep personal/repo automatic review and auto security review off. Other tasks can write code. | [GitHub review](https://learn.chatgpt.com/docs/third-party/github) |
 | Bugbot | `bugbot run` or `cursor review`; keep Autofix off. Verify repo-wide manual-only support (`manualTriggerOnly`); a personal mention-only setting covers only that person's PRs. Otherwise keep the repo disabled. Native rules: `.cursor/BUGBOT.md`. | [Bugbot](https://cursor.com/docs/bugbot) |
 | Kilo | Primary free automatic PR reviewer (`app.kilo.ai/code-reviews`), loading `REVIEW.md` from the base branch. Prefer free/zero-credit models. Mentions via `@kilocode-bot` are optional re-triggers; never request autonomous fixes without approval. | [Code Reviews](https://kilo.ai/docs/automate/code-reviews/github), [Kilo Bot](https://blog.kilo.ai/p/introducing-kilo-for-github) |
 | CodeRabbit | Automatic only on the owner-named allow-list after per-repo activation and YAML; default off. Comment-only; no approve/request-changes. | [Configuration](https://docs.coderabbit.ai/configuration/configuration-inheritance), [schema](https://coderabbit.ai/integrations/schema.v2.json) |
@@ -157,3 +157,7 @@ decision rules, not observed outcomes or permission for new access or spending.
   skipped reviews as blockers; never weaken CI or raise limits to hide them.
   Reconcile app/scope changes against approvals and escalate unknown changes
   before more reviewer use. Alert delivery stays UNVERIFIED until tested.
+- The dated RV-003 snapshot (app identity, selected repositories, permissions
+  and spend allowance per reviewer, with UTC readback times) lives in the
+  owner's private records, outside this public kit. This page holds no
+  values from it.

@@ -5,7 +5,7 @@ base branch when repository guidance is enabled. CodeRabbit uses
 `knowledge_base.code_guidelines`. The pinned Claude workflow directs Claude
 to read this file from the default branch. See the [withheld consumer
 template](templates/workflows/claude-review.WITHHELD.md) for distribution status.
-Codex reads the `## Review guidelines` section of `AGENTS.md` and Bugbot reads
+Codex reads the `## Code Review Rules` section of `AGENTS.md` and Bugbot reads
 `.cursor/BUGBOT.md`. Both point here. Land guidance changes on the branch the
 reviewer reads before relying on them.
 
