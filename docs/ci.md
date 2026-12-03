@@ -597,6 +597,57 @@ rules apply to any caller of the kit.
   `ready_for_review` to `pull_request.types` so they run when it is ready.
 - Cache dependencies and keep artifact retention short, 7 to 14 days.
 
+### Cost rules
+
+Owner decision 2026-12-02. These rules bind every repository on the account,
+public or private, and every coding assistant or person who writes workflows or
+pushes. Cite them by ID.
+
+Workflow rules:
+
+- **CI-001 Prove each commit once.** The pull request run is the full suite.
+  A push to the default branch runs only what that run could not prove, such as
+  a smoke build or deploy steps.
+- **CI-002 Rerun only what reads the change.** Omit `edited` unless the
+  documented Mode A `metadata-${{ github.run_id }}` carve-out is present (see
+  [Keeping CI lean](#keeping-ci-lean)). Prefer the kit split, where `policy.yml`
+  owns `edited` and the title and body checks. Heavy jobs that are not required
+  checks skip drafts and run on `ready_for_review`.
+- **CI-003 Cancel superseded pull request runs** with a per-PR concurrency
+  group, except a workflow that owns `edited`, which keeps a per-run group (kit
+  `policy.yml`) or the CI-002 Mode A carve-out. Never cancel default-branch
+  pushes or scheduled runs.
+- **CI-004 Small jobs on the small runner.** Lint producers, title and policy
+  checks, and always-report gate jobs run on `ubuntu-slim` (Linux 1-core,
+  one third of the 2-core price). Fold steps into one job unless each must
+  report its own required check name.
+- **CI-005 Browser and cross-OS suites off the pull request path.**
+  End-to-end, visual, Lighthouse, Windows and macOS jobs run on a schedule, on
+  `workflow_dispatch`, or on an owner label such as `run-browser`. A required
+  one that must stay on pull requests is a named owner exception recorded in
+  that repository's `AGENTS.md`.
+- **CI-006 Skip inside the job.** Docs-only changes skip heavy steps through
+  an in-job path check, never workflow-level `paths`, so required checks still
+  report.
+- **CI-007 Bounded and measured.** Every job has `timeout-minutes`, artifacts
+  keep 7 to 14 days, and caches are on. Each private repository states its
+  expected minutes per pull request in `AGENTS.md`.
+
+Rules for assistants and anyone who pushes:
+
+- **CI-008 Check locally, push once.** Run the repository's local check before
+  pushing and batch fixes into one push. Never debug CI with push-and-wait
+  loops; classify a failure before a rerun.
+- **CI-009 Workflow changes carry a cost line.** A pull request that adds or
+  changes a workflow states estimated minutes per pull request before and
+  after. A new browser, Windows, macOS, larger-runner or third-party-runner job
+  on the pull request path, or a schedule more often than daily, needs the
+  owner's named approval.
+- **CI-010 No accidental spend.** Do not edit pull request titles or bodies in
+  loops, do not trigger workflows from bot comments (filter `issue_comment` by
+  author), and run Actions-backed reviewers such as Copilot code review only on
+  a named owner request ([reviewers.md](system/reviewers.md)).
+
 ## Decisions
 
 - Decision: consumer gate jobs carry the required bare check names; the kit

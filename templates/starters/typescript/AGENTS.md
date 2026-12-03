@@ -46,6 +46,7 @@ Shell: PowerShell on Windows, bash in CI.
 - Tests sit next to the code. Copy the pattern in `src/index.test.ts`.
 - Every exported function has a test. Name a file for what it does, never `utils` or `helpers`.
 - Behavior changes come with a test, written first.
+- CI follows the shared [cost rules](https://github.com/alawein/.github/blob/main/docs/ci.md#cost-rules) (`CI-001` to `CI-010`). State expected minutes per pull request here once CI runs.
 - One topic per PR, about 300 changed lines or fewer.
 
 ## Do not touch without asking

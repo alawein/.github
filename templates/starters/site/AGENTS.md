@@ -46,6 +46,7 @@ Shell: PowerShell on Windows, bash in CI.
 - Keep logic in `src/lib/` with a test next to it. Pages only call it. Copy `src/lib/slugify.ts` and its test.
 - Variable names go in the README under Environment, never values. A value the browser reads needs the public prefix, and no secret gets one.
 - Behavior changes come with a test, written first.
+- CI follows the shared [cost rules](https://github.com/alawein/.github/blob/main/docs/ci.md#cost-rules) (`CI-001` to `CI-010`). State expected minutes per pull request here once CI runs.
 - One topic per PR, about 300 changed lines or fewer.
 
 ## Do not touch without asking

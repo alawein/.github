@@ -51,6 +51,7 @@ Shell: {{SHELL: for example PowerShell on Windows, bash in CI}}.
 - {{RULE_1: a style or pattern to copy, with a file to copy it from.}}
 - {{RULE_2: a naming or structure rule the tools do not enforce.}}
 - Behavior changes come with a test, written first.
+- CI follows the shared [cost rules](https://github.com/alawein/.github/blob/main/docs/ci.md#cost-rules) (`CI-001` to `CI-010`). Expected minutes per pull request: {{CI_MINUTES: for example 3 on Linux; name any owner exception to CI-005}}.
 - One topic per PR, about 300 changed lines or fewer.
 
 ## Do not touch without asking
@@ -70,7 +71,7 @@ not supply owner merge permission. Other gated actions need named approval;
 never expose secrets.
 Follow `docs/system/agents.md` in `alawein/.github`.
 
-## Review guidelines
+## Code Review Rules
 
 Follow `docs/system/reviewers.md` in `alawein/.github` and `REVIEW.md`.
 Kilo Code is the primary automatic reviewer (free / auto-free). CodeRabbit is

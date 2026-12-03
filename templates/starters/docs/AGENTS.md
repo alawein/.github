@@ -49,6 +49,7 @@ before running `just check`.
 - Plain words, short sentences, American spelling, no em dashes. A fact has one home: link to it, never copy it.
 - Every page is linked from `README.md`. A page holds one topic.
 - Behavior changes come with a test, written first.
+- CI follows the shared [cost rules](https://github.com/alawein/.github/blob/main/docs/ci.md#cost-rules) (`CI-001` to `CI-010`). State expected minutes per pull request here once CI runs.
 - One topic per PR, about 300 changed lines or fewer.
 
 ## Do not touch without asking
