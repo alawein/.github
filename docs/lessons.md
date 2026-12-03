@@ -75,3 +75,4 @@ One line per session, newest at the bottom. Format:
 - 2026-11-28 | agent guidance | Skill discovery, issue linkage, and Claude review guidance overstated what configuration proved | Specify skill metadata and client paths, check the PR policy pin, and separate owner authorization from observed review enforcement.
 - 2026-11-28 | Claude review evidence | Calling the default-branch checkout the PR head made findings hard to verify | Record the policy, PR base and PR head SHAs, and let the workflow publish only after it rechecks the PR revisions.
 - 2026-12-02 | archive batch preview | The preview accepted a custom batch name. Apply requires numbered batches | Preview the exact numbered batch intended for Apply.
+- 2026-12-02 | governance audit | An array check accepted malformed entries, and an early rate-limit exit lost accumulated results | Validate entries before classifying evidence and finalize the partial report after stopping reads.

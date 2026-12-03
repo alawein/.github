@@ -87,9 +87,14 @@ one more starter for a rare case is more upkeep than it saves.
 
 ### Recorded exceptions
 
-These are owner decisions, not drift. `verify-repo.ps1` prints EXCEPT instead
-of FAIL for the checks listed in [`repo-exceptions.json`](repo-exceptions.json),
-which holds their exact names. Change both together.
+These are owner decisions. [`repo-exceptions.json`](repo-exceptions.json) holds
+the exact repository and check names. Change the table and file together.
+`verify-repo.ps1` reports PASS for a verified match, FAIL for verified drift,
+and EXCEPT for a mismatch covered by a recorded owner decision. UNKNOWN means
+the evidence was inaccessible or incomplete, regardless of any exception for
+that check. Exit 0 means the evidence is complete and there is no unexcused
+drift. Exit 1 means verified drift, and exit 2 means the audit is incomplete or
+could not start.
 
 | Repo | Exception | Excused checks | Owner decision |
 | --- | --- | --- | --- |

@@ -3,9 +3,11 @@
   Read-only audit of one repo against the alawein standard.
 
 .DESCRIPTION
-  Makes GET calls only. Prints PASS or FAIL per line (NOTE for things that
-  do not apply). Exit code is 0 when there are no FAIL lines, 1 otherwise.
-  A read that fails with anything but 404 (403, 429, 5xx) stops the audit, exit 2.
+  Makes GET calls only. PASS and FAIL describe observed values. UNKNOWN reports
+  unavailable evidence. NOTE marks optional or inapplicable checks. Exit 0 means
+  no drift or unavailable evidence, 1 means observed drift, and 2 means an
+  incomplete audit or setup error. Reads that fail with 403, 429, or other
+  non-404 errors stop the audit before making further calls.
   Checks: default branch, merge settings, wiki and projects, Dependabot (alerts, security updates and version config all off),
   secret scanning and private vulnerability reporting (public only), Actions token, branch ruleset, tag ruleset,
   required check names, labels, topics, license file, community files.
@@ -85,6 +87,7 @@ try {
 $script:Pass = 0
 $script:Fail = 0
 $script:Except = 0
+$script:Unknown = 0
 
 $script:Seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 function Add-Result([string]$Name, [bool]$Ok, [string]$Detail) {
@@ -97,15 +100,28 @@ function Add-Result([string]$Name, [bool]$Ok, [string]$Detail) {
   if ($Ok -and $isExcused) { Write-Host ('NOTE  exception no longer needed: {0}' -f $Name) }
 }
 function Add-Note([string]$Name, [string]$Detail) { Write-Host ('NOTE  {0}: {1}' -f $Name, $Detail) }
+function Add-Unknown([string]$Name, [string]$Detail) {
+  [void]$script:Seen.Add($Name)
+  $script:Unknown++
+  Write-Host ('UNKNOWN  {0}: {1}' -f $Name, $Detail)
+}
+function Add-ObservedResult([string]$Name, $Value, $Expected) {
+  if ($null -eq $Value -or $Value.GetType() -ne $Expected.GetType()) {
+    Add-Unknown $Name 'expected value was not readable'
+  } else {
+    Add-Result $Name ($Value -ceq $Expected) ("observed=" + $Value + ", expected=" + $Expected)
+  }
+}
 
 # A read may fail only with 404 (not there). Any other failure (403, 429, 5xx, network) stops
 # the audit: a failed read is not evidence that something is missing.
-function Stop-OnReadError([string]$Text, [int]$Code) {
+function Stop-OnReadError([string]$Text, [int]$Code, [string]$Path) {
   if ($Code -eq 0) { return }
   $http = ''
   if ($Text -match 'HTTP (\d{3})') { $http = $Matches[1] }
   if ($http -eq '404') { return }
-  Write-Host ('STOP: read failed (exit {0}, HTTP {1}): {2}' -f $Code, $http, $Text.Substring(0, [Math]::Min(300, $Text.Length)))
+  if (-not $http) { $http = 'not reported' }
+  Add-Unknown $Path ("read failed (exit $Code, HTTP $http); stopping")
   if ($Text -match 'Upgrade to GitHub Pro') { Write-Host 'See docs\system\repos.md, section "Private repo limits and fallback".' }
   exit 2
 }
@@ -114,10 +130,10 @@ function Stop-OnReadError([string]$Text, [int]$Code) {
 function Get-Api([string[]]$GhArgs) {
   $text = (& $Gh api @GhArgs 2>&1 | Out-String).Trim()
   $code = $LASTEXITCODE
-  Stop-OnReadError $text $code
+  Stop-OnReadError $text $code $GhArgs[0]
   $json = $null
   if ($code -eq 0 -and ($text.StartsWith('{') -or $text.StartsWith('['))) {
-    try { $json = $text | ConvertFrom-Json } catch { $json = $null }
+    try { $json = $text | ConvertFrom-Json -ErrorAction Stop } catch { $json = $null }
   }
   return [pscustomobject]@{ Code = $code; Out = $text; Json = $json }
 }
@@ -141,17 +157,25 @@ function Read-LabelNames([string]$Path) {
   return $items
 }
 
-function Test-Path-Api([string]$Path) {
-  $t = (& $Gh api "repos/$Repo/contents/$Path" --jq '.name' 2>&1 | Out-String).Trim()
+function Test-Path-Api([string]$Path, [string]$Repository = $Repo) {
+  $endpoint = "repos/$Repository/contents/$Path"
+  $t = (& $Gh api $endpoint --jq '.name' 2>&1 | Out-String).Trim()
   $c = $LASTEXITCODE
-  Stop-OnReadError $t $c
-  return ($c -eq 0)
+  Stop-OnReadError $t $c $endpoint
+  if ($c -ne 0) { return $false }
+  if ($t -cne ($Path -split '/')[-1]) { return $null }
+  return $true
+}
+function Add-PathResult([string]$Name, [string]$Path, [bool]$Expected, [string]$Detail) {
+  $observed = Test-Path-Api $Path
+  if ($null -eq $observed) { Add-Unknown $Name 'file metadata was unavailable' }
+  else { Add-Result $Name ($observed -eq $Expected) $Detail }
 }
 
 # ---------- repo ----------
 
 if ($Repo -notmatch '^[^/]+/[^/]+$') { Write-Host 'STOP: -Repo must look like alawein/name'; exit 2 }
-if ($Repo -cmatch '^[^/]+/ARCHIVE-') { Write-Host 'STOP: ARCHIVE- repos are retired and are not audited here. Use scripts\audit-archive.ps1.'; exit 2 }
+if ($Repo -match '^(alawein-archive/|[^/]+/ARCHIVE-)') { Write-Host 'STOP: use scripts\audit-archive.ps1 for archive repositories.'; exit 2 }
 $classText = $Class
 if (-not $classText) { $classText = 'unknown' }
 Write-Host "Audit of $Repo (class $classText), read-only"
@@ -161,28 +185,34 @@ $auth = (& $Gh auth status 2>&1 | Out-String)
 if ($auth -notmatch 'Logged in') { Write-Host 'STOP: gh is not logged in (run gh auth login)'; exit 2 }
 
 $r = Get-Api @("repos/$Repo")
-if ($r.Code -ne 0 -or -not $r.Json) { Write-Host "STOP: cannot read $Repo"; Write-Host $r.Out; exit 2 }
+if ($r.Code -ne 0 -or $r.Json.visibility -cnotin @('public', 'private', 'internal')) {
+  Add-Unknown "$Repo repository metadata" 'repository visibility could not be verified'
+  exit 2
+}
 $i = $r.Json
 $isPublic = ($i.visibility -eq 'public')
 if ($RequirePrPolicy -and -not $isPublic -and -not $checkPolicy.RequireChecks) { Write-Host 'STOP: RequirePrPolicy on a private repo requires -Strict (Class site implies it)'; exit 2 }
 if ($CheckProfile -eq 'hub-check' -and $isPublic) { Write-Host 'STOP: hub-check is approved for the private hub only'; exit 2 }
 $useStrict = $checkPolicy.RequireChecks
 
-Add-Result 'repo not archived' (-not $i.archived) ("archived=" + $i.archived)
-Add-Result 'default branch' ($i.default_branch -eq 'main') ("default_branch=" + $i.default_branch + ", want main")
-Add-Result 'description' ([bool]$i.description) ("length " + ([string]$i.description).Length)
-Add-Result 'squash merge on' ($i.allow_squash_merge -eq $true) ("allow_squash_merge=" + $i.allow_squash_merge)
-Add-Result 'merge commits off' ($i.allow_merge_commit -eq $false) ("allow_merge_commit=" + $i.allow_merge_commit)
-Add-Result 'rebase merge off' ($i.allow_rebase_merge -eq $false) ("allow_rebase_merge=" + $i.allow_rebase_merge)
-Add-Result 'squash title is PR_TITLE' ($i.squash_merge_commit_title -eq 'PR_TITLE') ("squash_merge_commit_title=" + $i.squash_merge_commit_title)
-Add-Result 'squash message is blank' ($i.squash_merge_commit_message -eq 'BLANK') ("squash_merge_commit_message=" + $i.squash_merge_commit_message)
-Add-Result 'delete branch on merge' ($i.delete_branch_on_merge -eq $true) ("delete_branch_on_merge=" + $i.delete_branch_on_merge)
-Add-Result 'auto-merge allowed' ($i.allow_auto_merge -eq $true) ("allow_auto_merge=" + $i.allow_auto_merge)
-Add-Result 'wiki off' ($i.has_wiki -eq $false) ("has_wiki=" + $i.has_wiki)
-Add-Result 'projects off' ($i.has_projects -eq $false) ("has_projects=" + $i.has_projects)
+Add-ObservedResult 'repo not archived' $i.archived $false
+Add-ObservedResult 'default branch' $i.default_branch 'main'
+if ($null -eq $i.PSObject.Properties['description'] -or ($null -ne $i.description -and $i.description -isnot [string])) {
+  Add-Unknown 'description' 'field was unavailable or malformed'
+}
+else { Add-Result 'description' ([bool]$i.description) ("length " + ([string]$i.description).Length) }
+Add-ObservedResult 'squash merge on' $i.allow_squash_merge $true
+Add-ObservedResult 'merge commits off' $i.allow_merge_commit $false
+Add-ObservedResult 'rebase merge off' $i.allow_rebase_merge $false
+Add-ObservedResult 'squash title is PR_TITLE' $i.squash_merge_commit_title 'PR_TITLE'
+Add-ObservedResult 'squash message is blank' $i.squash_merge_commit_message 'BLANK'
+Add-ObservedResult 'delete branch on merge' $i.delete_branch_on_merge $true
+Add-ObservedResult 'auto-merge allowed' $i.allow_auto_merge $true
+Add-ObservedResult 'wiki off' $i.has_wiki $false
+Add-ObservedResult 'projects off' $i.has_projects $false
 if ($Class -eq 'profile') {
-  Add-Result 'issues off (profile)' ($i.has_issues -eq $false) ("has_issues=" + $i.has_issues)
-  Add-Result 'discussions off (profile)' ($i.has_discussions -eq $false) ("has_discussions=" + $i.has_discussions)
+  Add-ObservedResult 'issues off (profile)' $i.has_issues $false
+  Add-ObservedResult 'discussions off (profile)' $i.has_discussions $false
 } elseif (-not $Class) {
   Add-Note 'issues and discussions' ("has_issues=" + $i.has_issues + ", has_discussions=" + $i.has_discussions + " (pass -Class to judge)")
 }
@@ -190,21 +220,23 @@ if ($Class -eq 'profile') {
 # ---------- security ----------
 
 $va = Get-Api @("repos/$Repo/vulnerability-alerts")
-Add-Result 'Dependabot alerts off' ($va.Code -ne 0) ("GET vulnerability-alerts exit " + $va.Code + " (404 means off)")
+if ($va.Code -eq 0) { Add-Result 'Dependabot alerts off' $false 'endpoint reports enabled' }
+elseif ($i.permissions.admin -is [bool] -and $i.permissions.admin) { Add-Result 'Dependabot alerts off' $true 'HTTP 404 with repository admin access' }
+else { Add-Unknown 'Dependabot alerts off' 'HTTP 404 and admin access was not verified' }
 $sf = Get-Api @("repos/$Repo/automated-security-fixes")
-Add-Result 'Dependabot security updates off' (-not ($sf.Json -and $sf.Json.enabled -eq $true)) ("enabled=" + $(if ($sf.Json) { $sf.Json.enabled } else { 'unreadable' }))
+Add-ObservedResult 'Dependabot security updates off' $sf.Json.enabled $false
 if ($isPublic) {
   $sa = $i.security_and_analysis
   $ss = $null; $pp = $null
   if ($sa) { $ss = $sa.secret_scanning.status; $pp = $sa.secret_scanning_push_protection.status }
-  Add-Result 'secret scanning on' ($ss -eq 'enabled') ("status=" + $ss)
-  Add-Result 'push protection on' ($pp -eq 'enabled') ("status=" + $pp)
+  Add-ObservedResult 'secret scanning on' $ss 'enabled'
+  Add-ObservedResult 'push protection on' $pp 'enabled'
 } else {
   Add-Note 'secret scanning, push protection, CodeQL' 'depend on the GitHub plan for private repos (check your plan); use the local scan in docs\system\repos.md'
 }
 if ($isPublic) {
   $pv = Get-Api @("repos/$Repo/private-vulnerability-reporting")
-  Add-Result 'private vulnerability reporting on' ($pv.Json -and $pv.Json.enabled -eq $true) ("enabled=" + $(if ($pv.Json) { $pv.Json.enabled } else { 'unreadable' }))
+  Add-ObservedResult 'private vulnerability reporting on' $pv.Json.enabled $true
 } else {
   Add-Note 'private vulnerability reporting' 'public repos only'
 }
@@ -212,10 +244,10 @@ if ($isPublic) {
 # ---------- Actions ----------
 
 $aw = Get-Api @("repos/$Repo/actions/permissions/workflow")
-Add-Result 'Actions token read only' ($aw.Json -and $aw.Json.default_workflow_permissions -eq 'read') ("default_workflow_permissions=" + $(if ($aw.Json) { $aw.Json.default_workflow_permissions } else { 'unreadable' }))
-Add-Result 'Actions cannot approve PRs' ($aw.Json -and $aw.Json.can_approve_pull_request_reviews -eq $false) ("can_approve_pull_request_reviews=" + $(if ($aw.Json) { $aw.Json.can_approve_pull_request_reviews } else { 'unreadable' }))
+Add-ObservedResult 'Actions token read only' $aw.Json.default_workflow_permissions 'read'
+Add-ObservedResult 'Actions cannot approve PRs' $aw.Json.can_approve_pull_request_reviews $false
 $ap = Get-Api @("repos/$Repo/actions/permissions")
-Add-Result 'SHA pinning required (turn on after first green CI run)' ($ap.Json -and $ap.Json.sha_pinning_required -eq $true) ("sha_pinning_required=" + $(if ($ap.Json) { $ap.Json.sha_pinning_required } else { 'unreadable' }))
+Add-ObservedResult 'SHA pinning required (turn on after first green CI run)' $ap.Json.sha_pinning_required $true
 
 # Read workflow readiness before judging private required checks. A missing
 # workflow is a bootstrap state, while a ready workflow needs matching rules.
@@ -231,34 +263,48 @@ if ($RequirePrPolicy -and $ciText -match '(?<![0-9a-fA-F])0{40}(?![0-9a-fA-F])')
 
 # ---------- rulesets ----------
 
-$rl = Get-Api @("repos/$Repo/rulesets", '--jq', '.[] | [.id,.name] | @tsv')
+$rl = Get-Api @("repos/$Repo/rulesets", '--paginate', '--jq', '.[] | [.id,.name] | @tsv')
 $ids = @{}
+$rulesetsKnown = ($rl.Code -eq 0)
 if ($rl.Code -eq 0 -and $rl.Out) {
   foreach ($row in ($rl.Out -split "`r?`n")) {
     $p = $row -split "`t"
-    if ($p.Count -ge 2) { $ids[$p[1]] = $p[0] }
+    if ($p.Count -ne 2 -or $p[0] -notmatch '^[0-9]+$' -or -not $p[1] -or $ids.ContainsKey($p[1])) { $rulesetsKnown = $false; break }
+    $ids[$p[1]] = $p[0]
   }
 }
-if ($rl.Code -ne 0) { Add-Result 'ruleset list readable' $false ($rl.Out.Substring(0, [Math]::Min(200, $rl.Out.Length))) }
+if (-not $rulesetsKnown) { Add-Unknown 'ruleset list readable' 'ruleset IDs and names could not be verified' }
 
 function Get-RuleTypes($rs) { return @($rs.rules | ForEach-Object { $_.type }) }
+function Test-RulesReadable($rs) {
+  return ($rs.rules -is [array] -and -not @($rs.rules | Where-Object {
+    $_ -isnot [pscustomobject] -or $_.type -isnot [string] -or [string]::IsNullOrWhiteSpace($_.type)
+  }).Count)
+}
 function Test-RulesetCommon([string]$Name, $rs, [string]$Target, [string]$RefPattern) {
-  $nb = @($rs.bypass_actors | Where-Object { $_ }).Count
-  Add-Result "$Name active" ($rs.enforcement -eq 'active') ("enforcement=" + $rs.enforcement)
-  Add-Result "$Name has no bypass actors" ($nb -eq 0) ("bypass_actors=" + $nb)
-  Add-Result "$Name target" ($rs.target -eq $Target) ("target=" + $rs.target)
-  $inc = @($rs.conditions.ref_name.include)
-  $exc = @($rs.conditions.ref_name.exclude | Where-Object { $_ })
-  Add-Result "$Name ref" ($inc -contains $RefPattern -and $exc.Count -eq 0) ("include=" + ($inc -join ',') + "; exclude=" + ($exc -join ','))
+  Add-ObservedResult "$Name active" $rs.enforcement 'active'
+  if ($rs.bypass_actors -isnot [array] -or @($rs.bypass_actors | Where-Object { $null -eq $_ }).Count) {
+    Add-Unknown "$Name has no bypass actors" 'bypass actors were unavailable'
+  } else {
+    Add-Result "$Name has no bypass actors" ($rs.bypass_actors.Count -eq 0) ("bypass_actors=" + $rs.bypass_actors.Count)
+  }
+  Add-ObservedResult "$Name target" $rs.target $Target
+  $inc = $rs.conditions.ref_name.include
+  $exc = $rs.conditions.ref_name.exclude
+  if ($inc -isnot [array] -or $exc -isnot [array] -or @($inc + $exc | Where-Object { $_ -isnot [string] }).Count) {
+    Add-Unknown "$Name ref" 'ref include or exclude fields were unavailable'
+  } else {
+    Add-Result "$Name ref" ($inc -contains $RefPattern -and $exc.Count -eq 0) ("include=" + ($inc -join ',') + "; exclude=" + ($exc -join ','))
+  }
 }
 
 $branchName = 'main-protection'
 if (-not $isPublic) { $branchName = 'main-guard' }
-if (-not $ids.ContainsKey($branchName)) {
+if ($rulesetsKnown -and -not $ids.ContainsKey($branchName)) {
   Add-Result "ruleset $branchName exists" $false 'not found'
-} else {
+} elseif ($rulesetsKnown) {
   $d = Get-Api @("repos/$Repo/rulesets/" + $ids[$branchName])
-  if (-not $d.Json) { Add-Result "ruleset $branchName readable" $false $d.Out }
+  if (-not (Test-RulesReadable $d.Json)) { Add-Unknown "ruleset $branchName readable" 'rules were unavailable or malformed' }
   else {
     $rs = $d.Json
     Add-Result "ruleset $branchName exists" $true ("id " + $ids[$branchName])
@@ -280,7 +326,7 @@ if (-not $ids.ContainsKey($branchName)) {
     $sc = $rs.rules | Where-Object { $_.type -eq 'required_status_checks' } | Select-Object -First 1
     if ($sc) {
       try { $observedChecks = @(Get-StatusCheckRequirements $rs) }
-      catch { Write-Host ('STOP: malformed ruleset ' + $branchName + ': ' + $_.Exception.Message); exit 2 }
+      catch { Add-Unknown "ruleset $branchName required checks" 'status check requirements were malformed'; exit 2 }
       $ctx = @($observedChecks | ForEach-Object { $_.context } | Sort-Object)
       $want = @($RequiredChecks | Sort-Object)
       $same = (@($RequiredChecks | Where-Object { -not (Test-StatusCheckRequirement ([pscustomobject]@{context=$_}) $observedChecks) }).Count -eq 0)
@@ -296,11 +342,11 @@ if (-not $ids.ContainsKey($branchName)) {
   }
 }
 
-if (-not $ids.ContainsKey('release-tags')) {
+if ($rulesetsKnown -and -not $ids.ContainsKey('release-tags')) {
   Add-Result 'ruleset release-tags exists' $false 'not found'
-} else {
+} elseif ($rulesetsKnown) {
   $d = Get-Api @("repos/$Repo/rulesets/" + $ids['release-tags'])
-  if (-not $d.Json) { Add-Result 'ruleset release-tags readable' $false $d.Out }
+  if (-not (Test-RulesReadable $d.Json)) { Add-Unknown 'ruleset release-tags readable' 'rules were unavailable or malformed' }
   else {
     Add-Result 'ruleset release-tags exists' $true ("id " + $ids['release-tags'])
     Test-RulesetCommon 'release-tags' $d.Json 'tag' 'refs/tags/v*'
@@ -313,61 +359,75 @@ if (-not $ids.ContainsKey('release-tags')) {
 
 $labelsPath = Join-Path $KitRoot 'templates\labels.yml'
 if (-not (Test-Path -LiteralPath $labelsPath)) {
-  Add-Result 'labels.yml readable' $false $labelsPath
+  Add-Unknown 'labels.yml readable' 'local baseline was unavailable'
 } else {
   $want = Read-LabelNames $labelsPath
   $lr = Get-Api @("repos/$Repo/labels?per_page=100", '--paginate', '--jq', '.[] | [.name,.color,(.description // "")] | @tsv')
   $have = @{}
-  foreach ($row in ($lr.Out -split "`r?`n")) {
+  $labelsKnown = $lr.Code -eq 0
+  foreach ($row in ($lr.Out -split "`r?`n" | Where-Object { $_ })) {
     $p = $row -split "`t"
-    if ($p.Count -ge 2) {
-      $dsc = ''
-      if ($p.Count -ge 3) { $dsc = $p[2] }
-      $have[$p[0]] = [pscustomobject]@{ Color = $p[1].ToLower(); Description = $dsc }
+    if ($p.Count -lt 2 -or -not $p[0] -or $p[1] -notmatch '^[0-9a-fA-F]{6}$' -or $have.ContainsKey($p[0])) { $labelsKnown = $false; break }
+    $dsc = ''
+    if ($p.Count -ge 3) { $dsc = $p[2] }
+    $have[$p[0]] = [pscustomobject]@{ Color = $p[1].ToLower(); Description = $dsc }
+  }
+  if (-not $labelsKnown) { Add-Unknown 'labels readable' 'label metadata could not be verified' }
+  else {
+    foreach ($l in $want) {
+      $h = $have[$l.Name]
+      if (-not $h) { Add-Result "label $($l.Name)" $false 'missing'; continue }
+      $ok = ($h.Color -eq $l.Color -and $h.Description -ceq $l.Description)
+      Add-Result "label $($l.Name)" $ok $(if ($ok) { 'color and description match' } else { "color=$($h.Color) want $($l.Color); description differs" })
     }
+    $names = @($want | ForEach-Object { $_.Name })
+    $extra = @($have.Keys | Where-Object { $names -notcontains $_ })
+    if ($extra.Count -gt 0) { Add-Note 'additional labels' ($extra -join ', ') }
+    else { Add-Result 'no extra labels' $true 'canonical labels only' }
   }
-  foreach ($l in $want) {
-    $h = $have[$l.Name]
-    if (-not $h) { Add-Result "label $($l.Name)" $false 'missing'; continue }
-    $ok = ($h.Color -eq $l.Color -and $h.Description -ceq $l.Description)
-    Add-Result "label $($l.Name)" $ok $(if ($ok) { 'color and description match' } else { "color=$($h.Color) want $($l.Color); description differs" })
-  }
-  $names = @($want | ForEach-Object { $_.Name })
-  $extra = @($have.Keys | Where-Object { $names -notcontains $_ })
-  if ($extra.Count -gt 0) { Add-Note 'additional labels' ($extra -join ', ') }
-  else { Add-Result 'no extra labels' $true 'exactly the five' }
 }
 
 # ---------- topics ----------
 
 $tp = Get-Api @("repos/$Repo/topics")
-$tn = @()
-if ($tp.Json) { $tn = @($tp.Json.names) }
-if ($isPublic) { Add-Result 'topics set' ($tn.Count -gt 0) ("count " + $tn.Count) }
-else { Add-Note 'topics' ("count " + $tn.Count + " (optional on private repos)") }
+if ($isPublic) {
+  $names = $tp.Json.names
+  if ($names -is [array] -and -not @($names | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count) {
+    Add-Result 'topics set' ($names.Count -gt 0) ("count " + $names.Count)
+  } else { Add-Unknown 'topics set' 'topic list was unavailable or malformed' }
+} else { Add-Note 'topics' 'optional on private repos' }
 
 # ---------- files ----------
 
-Add-Result 'README.md' (Test-Path-Api 'README.md') 'root README'
+Add-PathResult 'README.md' 'README.md' $true 'root README'
 Add-Result "$workflowPath with the required jobs" $ciOk ("$workflowPath defines " + ($RequiredChecks -join ', '))
-Add-Result 'no dependabot.yml' (-not (Test-Path-Api '.github/dependabot.yml')) 'Dependabot version updates are off'
+Add-PathResult 'no dependabot.yml' '.github/dependabot.yml' $false 'Dependabot version updates are off'
 if ($isPublic) {
-  Add-Result 'CODEOWNERS' (Test-Path-Api '.github/CODEOWNERS') '.github/CODEOWNERS'
-  $sec = (Test-Path-Api 'SECURITY.md') -or (Test-Path-Api '.github/SECURITY.md') -or (Test-Path-Api 'docs/SECURITY.md')
-  if (-not $sec) {
-    $st = (& $Gh api "repos/alawein/.github/contents/SECURITY.md" --jq '.name' 2>&1 | Out-String).Trim()
-    $sc2 = $LASTEXITCODE
-    Stop-OnReadError $st $sc2
-    $sec = ($sc2 -eq 0)
+  Add-PathResult 'CODEOWNERS' '.github/CODEOWNERS' $true '.github/CODEOWNERS'
+  $sec = $false
+  $securityUnknown = $false
+  foreach ($path in @('SECURITY.md', '.github/SECURITY.md', 'docs/SECURITY.md')) {
+    $observed = Test-Path-Api $path
+    if ($observed -eq $true) { $sec = $true; break }
+    if ($null -eq $observed) { $securityUnknown = $true }
   }
-  Add-Result 'SECURITY.md (repo or central alawein/.github)' $sec 'security policy reachable'
+  if (-not $sec) {
+    $observed = Test-Path-Api 'SECURITY.md' 'alawein/.github'
+    if ($observed -eq $true) { $sec = $true }
+    if ($null -eq $observed) { $securityUnknown = $true }
+  }
+  $check = 'SECURITY.md (repo or central alawein/.github)'
+  if (-not $sec -and $securityUnknown) { Add-Unknown $check 'file metadata was unavailable' }
+  else {
+    Add-Result $check $sec 'security policy reachable'
+  }
 }
 $cp = Get-Api @("repos/$Repo/community/profile")
-if ($cp.Json) {
+if ($cp.Json.files -and $null -ne $cp.Json.files.PSObject.Properties['pull_request_template']) {
   $hasPr = ($null -ne $cp.Json.files.pull_request_template)
   Add-Result 'PR template (repo or central)' $hasPr 'community profile'
 } else {
-  Add-Result 'community profile readable' $false $cp.Out
+  Add-Unknown 'community profile readable' 'pull request template evidence was unavailable'
 }
 
 # ---------- license ----------
@@ -383,7 +443,11 @@ switch ($Class) {
   'tool'    { $wantLicense = $isPublic }
   'lab'     { $wantLicense = $isPublic }
 }
-if ($null -eq $wantLicense) { Add-Note 'license file' ("spdx=" + $spdx + " (pass -Class to judge)") }
+if ($null -eq $wantLicense) { Add-Note 'license file' 'pass -Class to judge' }
+elseif ($lic.Code -eq 0 -and ($lic.Json.license.spdx_id -isnot [string] -or -not $lic.Json.license.spdx_id)) {
+  $licenseCheck = if ($wantLicense) { 'license file present' } else { 'no license (class default)' }
+  Add-Unknown $licenseCheck 'license metadata was incomplete'
+}
 elseif ($wantLicense) { Add-Result 'license file present' ($spdx -ne 'none') ("spdx=" + $spdx) }
 else { Add-Result 'no license (class default)' ($spdx -eq 'none') ("spdx=" + $spdx) }
 if ($spdx -eq 'NOASSERTION') { Add-Note 'license file' 'GitHub could not match the text to an SPDX id' }
@@ -392,6 +456,7 @@ if ($spdx -eq 'NOASSERTION') { Add-Note 'license file' 'GitHub could not match t
 
 foreach ($n in $Excused) { if (-not $script:Seen.Contains($n)) { Write-Host ('NOTE  exception matches no check this audit ran: {0}' -f $n) } }
 Write-Host ''
-Write-Host ('Result: {0} pass, {1} fail, {2} excepted' -f $script:Pass, $script:Fail, $script:Except)
+Write-Host ('Result: {0} pass, {1} fail, {2} excepted, {3} unknown' -f $script:Pass, $script:Fail, $script:Except, $script:Unknown)
+if ($script:Unknown -gt 0) { exit 2 }
 if ($script:Fail -gt 0) { exit 1 }
 exit 0
