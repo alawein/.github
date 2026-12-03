@@ -152,7 +152,8 @@ EXCEPT marks a homepage retained by an unambiguous owner decision in the map. UN
 marks missing or unreadable required evidence. Exit 0 means complete evidence
 with no unexcused drift, exit 4 means confirmed drift with complete evidence,
 and exit 2 means required evidence was unavailable. A run can report both drift
-and unavailable evidence. These checks leave GitHub settings alone. Run the
+and unavailable evidence. A rate limit stops GitHub reads and preserves the
+findings already collected, including in the optional output file. Run the
 audit after every batch and once a month.
 
 ## What an archived repo may still contain

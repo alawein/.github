@@ -197,7 +197,9 @@ $useStrict = $checkPolicy.RequireChecks
 
 Add-ObservedResult 'repo not archived' $i.archived $false
 Add-ObservedResult 'default branch' $i.default_branch 'main'
-if ($null -eq $i.PSObject.Properties['description']) { Add-Unknown 'description' 'field was not returned' }
+if ($null -eq $i.PSObject.Properties['description'] -or ($null -ne $i.description -and $i.description -isnot [string])) {
+  Add-Unknown 'description' 'field was unavailable or malformed'
+}
 else { Add-Result 'description' ([bool]$i.description) ("length " + ([string]$i.description).Length) }
 Add-ObservedResult 'squash merge on' $i.allow_squash_merge $true
 Add-ObservedResult 'merge commits off' $i.allow_merge_commit $false
@@ -274,6 +276,11 @@ if ($rl.Code -eq 0 -and $rl.Out) {
 if (-not $rulesetsKnown) { Add-Unknown 'ruleset list readable' 'ruleset IDs and names could not be verified' }
 
 function Get-RuleTypes($rs) { return @($rs.rules | ForEach-Object { $_.type }) }
+function Test-RulesReadable($rs) {
+  return ($rs.rules -is [array] -and -not @($rs.rules | Where-Object {
+    $_ -isnot [pscustomobject] -or $_.type -isnot [string] -or [string]::IsNullOrWhiteSpace($_.type)
+  }).Count)
+}
 function Test-RulesetCommon([string]$Name, $rs, [string]$Target, [string]$RefPattern) {
   Add-ObservedResult "$Name active" $rs.enforcement 'active'
   if ($rs.bypass_actors -isnot [array] -or @($rs.bypass_actors | Where-Object { $null -eq $_ }).Count) {
@@ -297,7 +304,7 @@ if ($rulesetsKnown -and -not $ids.ContainsKey($branchName)) {
   Add-Result "ruleset $branchName exists" $false 'not found'
 } elseif ($rulesetsKnown) {
   $d = Get-Api @("repos/$Repo/rulesets/" + $ids[$branchName])
-  if (-not $d.Json -or $d.Json.rules -isnot [array]) { Add-Unknown "ruleset $branchName readable" 'rules array was unavailable' }
+  if (-not (Test-RulesReadable $d.Json)) { Add-Unknown "ruleset $branchName readable" 'rules were unavailable or malformed' }
   else {
     $rs = $d.Json
     Add-Result "ruleset $branchName exists" $true ("id " + $ids[$branchName])
@@ -339,7 +346,7 @@ if ($rulesetsKnown -and -not $ids.ContainsKey('release-tags')) {
   Add-Result 'ruleset release-tags exists' $false 'not found'
 } elseif ($rulesetsKnown) {
   $d = Get-Api @("repos/$Repo/rulesets/" + $ids['release-tags'])
-  if (-not $d.Json -or $d.Json.rules -isnot [array]) { Add-Unknown 'ruleset release-tags readable' 'rules array was unavailable' }
+  if (-not (Test-RulesReadable $d.Json)) { Add-Unknown 'ruleset release-tags readable' 'rules were unavailable or malformed' }
   else {
     Add-Result 'ruleset release-tags exists' $true ("id " + $ids['release-tags'])
     Test-RulesetCommon 'release-tags' $d.Json 'tag' 'refs/tags/v*'
@@ -384,8 +391,10 @@ if (-not (Test-Path -LiteralPath $labelsPath)) {
 
 $tp = Get-Api @("repos/$Repo/topics")
 if ($isPublic) {
-  if ($tp.Json.names -is [array]) { Add-Result 'topics set' ($tp.Json.names.Count -gt 0) ("count " + $tp.Json.names.Count) }
-  else { Add-Unknown 'topics set' 'topic list was unavailable' }
+  $names = $tp.Json.names
+  if ($names -is [array] -and -not @($names | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count) {
+    Add-Result 'topics set' ($names.Count -gt 0) ("count " + $names.Count)
+  } else { Add-Unknown 'topics set' 'topic list was unavailable or malformed' }
 } else { Add-Note 'topics' 'optional on private repos' }
 
 # ---------- files ----------

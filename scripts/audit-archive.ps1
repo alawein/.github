@@ -63,9 +63,11 @@ if ($Prefix -cnotmatch '^[A-Za-z0-9._-]+$') { Write-Host 'STOP: -Prefix has bad 
 if ($Owner -cnotmatch '^[A-Za-z0-9._-]+$' -or $Owner -cmatch '^\.+$') { Write-Host 'STOP: -Owner has bad characters'; exit 1 }
 
 # The only API call path. GET by default, with no method flag or body.
+$Script:RateLimited = $false
 function Get-Api {
     param([string]$Path, [ValidateSet('Object','List','Count')][string]$Shape = 'Object')
     if ($Path -cnotmatch '^[A-Za-z0-9/_.?=&-]+$') { throw ('unsafe API path: ' + $Path) }
+    if ($Script:RateLimited) { return [pscustomobject]@{ Ok = $false; Detail = 'not read after HTTP 429'; Data = $null } }
     $call = @('api', $Path)
     if ($Shape -eq 'Count') {
         $call += @('--jq', '.total_count | if type == "number" and . >= 0 and floor == . then . else error("invalid total_count") end')
@@ -94,7 +96,7 @@ function Get-Api {
             return [pscustomobject]@{ Ok = $false; Detail = 'response body was unavailable or malformed'; Data = $null }
         }
     }
-    if ($http -eq '429') { Write-Host 'UNKNOWN: rate limited (429). Wait, then rerun.'; exit 2 }
+    if ($http -eq '429') { $Script:RateLimited = $true }
     $detail = if ($http) { "HTTP $http" } else { "read failed (exit $code)" }
     return [pscustomobject]@{ Ok = $false; Detail = $detail; Data = $null }
 }
@@ -151,12 +153,53 @@ function Add-EmptyCheck([string]$Scope, [string]$Name, [string]$Path, [string]$S
     else { Add-Check $Scope $Name 'FAIL' "$count returned" }
 }
 
+function Write-AuditReport([array]$Targets) {
+    if ($Script:RateLimited) { Add-Check "account:$Owner" 'API rate limit' 'UNKNOWN' 'HTTP 429 stopped further reads; wait, then rerun' }
+    Write-Host ''
+    $repoNames = @($targets | ForEach-Object { $_.name })
+    $failRepos = 0; $unknownRepos = 0; $exceptRepos = 0; $passRepos = 0
+    foreach ($n in $repoNames) {
+        $rs = @($Script:Results | Where-Object { $_.Scope -ceq $n })
+        $f = @($rs | Where-Object { $_.Status -ceq 'FAIL' })
+        $u = @($rs | Where-Object { $_.Status -ceq 'UNKNOWN' })
+        $e = @($rs | Where-Object { $_.Status -ceq 'EXCEPT' })
+        if ($f.Count -gt 0) { $tag = 'FAIL'; $failRepos++ }
+        elseif ($u.Count -gt 0) { $tag = 'UNKNOWN'; $unknownRepos++ }
+        elseif ($e.Count -gt 0) { $tag = 'EXCEPT'; $exceptRepos++ }
+        else { $tag = 'PASS'; $passRepos++ }
+        Write-Host ('{0} {1}' -f $tag, $n)
+        foreach ($x in ($f + $u + $e)) { Write-Host ('    {0} {1}: {2}' -f $x.Status, $x.Check, $x.Detail) }
+    }
+    $extra = @($Script:Results | Where-Object { $_.Scope -cnotin $repoNames })
+    $orgFail = @($extra | Where-Object { $_.Status -ceq 'FAIL' }).Count
+    $unknownChecks = @($Script:Results | Where-Object { $_.Status -ceq 'UNKNOWN' }).Count
+    if ($extra.Count -gt 0) {
+        Write-Host ''
+        Write-Host 'Org and account checks'
+        foreach ($x in $extra) { Write-Host ('  {0} {1} {2}: {3}' -f $x.Status, $x.Scope, $x.Check, $x.Detail) }
+    }
+    Write-Host ''
+    Write-Host ('Summary: repos selected {0}, PASS {1}, EXCEPT {2}, FAIL {3}, UNKNOWN {4}. Org or account FAIL: {5}. Unknown checks: {6}.' -f $repoNames.Count, $passRepos, $exceptRepos, $failRepos, $unknownRepos, $orgFail, $unknownChecks)
+
+    if ($OutFile) {
+        $ts = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        foreach ($x in $Script:Results) {
+            $o = [ordered]@{ ts = $ts; owner = $Owner; scope = $x.Scope; check = $x.Check; status = $x.Status; detail = $x.Detail }
+            Add-Content -LiteralPath $OutFile -Value ($o | ConvertTo-Json -Compress) -Encoding UTF8
+        }
+        Write-Host ('Results written to ' + $OutFile)
+    }
+    if ($unknownChecks -gt 0) { return 2 }
+    if ($failRepos -gt 0 -or $orgFail -gt 0) { return 4 }
+    return 0
+}
+
 # ---------- who is the owner ----------
 $who = Get-Api ('users/' + $Owner)
 $ownerType = Get-ObservedValue $who.Data 'type'
 if (-not $who.Ok -or $ownerType -cnotin @('Organization', 'User')) {
-    Write-Host ('UNKNOWN: cannot verify the owner type for ' + $Owner + ' ' + $who.Detail)
-    exit 2
+    Add-Check "account:$Owner" 'owner type' 'UNKNOWN' ('could not verify owner type. ' + $who.Detail)
+    exit (Write-AuditReport @())
 }
 $isOrg = $ownerType -ceq 'Organization'
 $fullArchiveOrg = $isOrg -and $Owner -ieq 'alawein-archive' -and $Prefix -ceq 'ARCHIVE-'
@@ -204,12 +247,15 @@ $repos = @()
 $listedNames = @{}
 for ($page = 1; ; $page++) {
     $lr = Get-Api ($listing + '&page=' + $page) 'List'
-    if (-not $lr.Ok) { Write-Host ('UNKNOWN: repository inventory ' + $lr.Detail); exit 2 }
+    if (-not $lr.Ok) {
+        Add-Check "account:$Owner" 'repository inventory' 'UNKNOWN' $lr.Detail
+        exit (Write-AuditReport @())
+    }
     foreach ($row in $lr.Data) {
         $name = Get-ObservedValue $row 'name'
         if ($name -isnot [string] -or $name -cnotmatch '^[A-Za-z0-9._-]+$' -or $listedNames.ContainsKey($name)) {
-            Write-Host 'UNKNOWN: repository inventory contains an invalid or repeated name; rerun the audit.'
-            exit 2
+            Add-Check "account:$Owner" 'repository inventory' 'UNKNOWN' 'invalid or repeated name'
+            exit (Write-AuditReport @())
         }
         $listedNames[$name] = $true
         $repos += $row
@@ -237,7 +283,9 @@ foreach ($t in $targets) {
     Add-ObservedCheck $n 'archived' $g 'archived' $true
 
     $top = Get-ObservedValue $d 'topics'
-    if ($top -isnot [array]) { Add-Check $n 'topics' 'UNKNOWN' 'topics were unavailable' }
+    if ($top -isnot [array] -or @($top | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count) {
+        Add-Check $n 'topics' 'UNKNOWN' 'topics were unavailable or malformed'
+    }
     else {
         $miss = @(@('archived', 'do-not-use', 'stats-only') | Where-Object { $top -cnotcontains $_ })
         if (@($top | Where-Object { $_ -cmatch '^origin-\d{4}$' }).Count -lt 1) { $miss += 'origin-<year>' }
@@ -279,7 +327,7 @@ foreach ($t in $targets) {
         }
         else { Add-Check $n 'property status=archived' 'NOTE' ('optional org property could not be read: ' + $pv.Detail) }
     }
-    Start-Sleep -Milliseconds $PauseMs
+    if (-not $Script:RateLimited) { Start-Sleep -Milliseconds $PauseMs }
 }
 
 # ---------- account-level notes ----------
@@ -291,41 +339,4 @@ if (-not $fullArchiveOrg) {
     if ($archivedOther.Count -gt 0) { Add-Check "account:$Owner" 'archived without ARCHIVE- name' 'NOTE' ([string]$archivedOther.Count + ' archived repos have another name') }
 }
 
-# ---------- report ----------
-Write-Host ''
-$repoNames = @($targets | ForEach-Object { $_.name })
-$failRepos = 0; $unknownRepos = 0; $exceptRepos = 0; $passRepos = 0
-foreach ($n in $repoNames) {
-    $rs = @($Script:Results | Where-Object { $_.Scope -ceq $n })
-    $f = @($rs | Where-Object { $_.Status -ceq 'FAIL' })
-    $u = @($rs | Where-Object { $_.Status -ceq 'UNKNOWN' })
-    $e = @($rs | Where-Object { $_.Status -ceq 'EXCEPT' })
-    if ($f.Count -gt 0) { $tag = 'FAIL'; $failRepos++ }
-    elseif ($u.Count -gt 0) { $tag = 'UNKNOWN'; $unknownRepos++ }
-    elseif ($e.Count -gt 0) { $tag = 'EXCEPT'; $exceptRepos++ }
-    else { $tag = 'PASS'; $passRepos++ }
-    Write-Host ('{0} {1}' -f $tag, $n)
-    foreach ($x in ($f + $u + $e)) { Write-Host ('    {0} {1}: {2}' -f $x.Status, $x.Check, $x.Detail) }
-}
-$extra = @($Script:Results | Where-Object { $_.Scope -cnotin $repoNames })
-$orgFail = @($extra | Where-Object { $_.Status -ceq 'FAIL' }).Count
-$unknownChecks = @($Script:Results | Where-Object { $_.Status -ceq 'UNKNOWN' }).Count
-if ($extra.Count -gt 0) {
-    Write-Host ''
-    Write-Host 'Org and account checks'
-    foreach ($x in $extra) { Write-Host ('  {0} {1} {2}: {3}' -f $x.Status, $x.Scope, $x.Check, $x.Detail) }
-}
-Write-Host ''
-Write-Host ('Summary: repos audited {0}, PASS {1}, EXCEPT {2}, FAIL {3}, UNKNOWN {4}. Org or account FAIL: {5}. Unknown checks: {6}.' -f $repoNames.Count, $passRepos, $exceptRepos, $failRepos, $unknownRepos, $orgFail, $unknownChecks)
-
-if ($OutFile) {
-    $ts = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    foreach ($x in $Script:Results) {
-        $o = [ordered]@{ ts = $ts; owner = $Owner; scope = $x.Scope; check = $x.Check; status = $x.Status; detail = $x.Detail }
-        Add-Content -LiteralPath $OutFile -Value ($o | ConvertTo-Json -Compress) -Encoding UTF8
-    }
-    Write-Host ('Results written to ' + $OutFile)
-}
-if ($unknownChecks -gt 0) { exit 2 }
-if ($failRepos -gt 0 -or $orgFail -gt 0) { exit 4 }
-exit 0
+exit (Write-AuditReport $targets)

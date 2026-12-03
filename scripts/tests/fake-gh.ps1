@@ -25,6 +25,8 @@ if ($env:FAKE_GH_CASE -like 'archive-*') {
     }
     '^orgs/alawein-archive$' { '{"default_repository_permission":"none","members_can_create_repositories":false,"members_can_fork_private_repositories":false,"two_factor_requirement_enabled":false}'; return }
     '^orgs/alawein-archive/repos\?' {
+      if ($env:FAKE_GH_CASE -eq 'archive-rate-limit') { '[{"name":"ARCHIVE-example","archived":true},{"name":"ARCHIVE-later","archived":true}]'; return }
+      if ($env:FAKE_GH_CASE -eq 'archive-inventory-rate-limit') { 'HTTP 429'; $global:LASTEXITCODE = 1; return }
       $name = if ($env:FAKE_GH_CASE -eq 'archive-name-drift') { 'unprefixed' } else { 'ARCHIVE-example' }
       '[{"name":"' + $name + '","archived":true}]'; return
     }
@@ -32,11 +34,13 @@ if ($env:FAKE_GH_CASE -like 'archive-*') {
     '^repos/alawein-archive/(ARCHIVE-example|unprefixed)$' {
       if ($env:FAKE_GH_CASE -eq 'archive-repo-unreadable') { 'HTTP 404'; $global:LASTEXITCODE = 1; return }
       if ($env:FAKE_GH_CASE -eq 'archive-text-incomplete') { '{"archived":true,"description":42,"topics":["archived","do-not-use","stats-only","origin-2026"],"homepage":{},"has_pages":false}'; return }
+      if ($env:FAKE_GH_CASE -eq 'archive-malformed-topics') { '{"archived":true,"description":"[ARCHIVE] fixture","topics":["archived","do-not-use","stats-only","origin-2026",42],"homepage":"","has_pages":false}'; return }
       $homepage = if ($env:FAKE_GH_CASE -eq 'archive-homepage-set') { 'https://example.test' } else { '' }
       '{"archived":true,"description":"[ARCHIVE] fixture","topics":["archived","do-not-use","stats-only","origin-2026"],"homepage":"' + $homepage + '","has_pages":false}'; return
     }
     '/actions/permissions$' {
       if ($env:FAKE_GH_CASE -eq 'archive-actions-unreadable') { 'HTTP 403'; $global:LASTEXITCODE = 1; return }
+      if ($env:FAKE_GH_CASE -eq 'archive-rate-limit') { 'HTTP 429'; $global:LASTEXITCODE = 1; return }
       if ($env:FAKE_GH_CASE -eq 'archive-actions-incomplete') { '{}'; return }
       '{"enabled":false}'; return
     }
@@ -65,7 +69,8 @@ if ($path -match '^repos/alawein/[^/]+$') {
   $visibility = if (($env:FAKE_GH_CASE -eq 'public-tool' -or $env:FAKE_GH_CASE -like 'policy-public-*' -or $env:FAKE_GH_CASE -like 'checks-*')) { 'public' } else { 'private' }
   $branch = if ($env:FAKE_GH_CASE -eq 'hub-nonmain') { 'develop' } else { 'main' }
   $admin = $env:FAKE_GH_CASE -ne 'readback-alerts-unprivileged'
-  @{ visibility=$visibility; archived=$false; default_branch=$branch; description='fixture'; allow_squash_merge=$true; allow_merge_commit=$false; allow_rebase_merge=$false; squash_merge_commit_title='PR_TITLE'; squash_merge_commit_message='BLANK'; delete_branch_on_merge=$true; allow_auto_merge=$true; has_wiki=$false; has_projects=$false; has_issues=$false; has_discussions=$false; permissions=@{admin=$admin}; security_and_analysis=@{secret_scanning=@{status='enabled'};secret_scanning_push_protection=@{status='enabled'}} } | ConvertTo-Json -Depth 6 -Compress
+  $description = if ($env:FAKE_GH_CASE -eq 'checks-description-malformed') { 42 } else { 'fixture' }
+  @{ visibility=$visibility; archived=$false; default_branch=$branch; description=$description; allow_squash_merge=$true; allow_merge_commit=$false; allow_rebase_merge=$false; squash_merge_commit_title='PR_TITLE'; squash_merge_commit_message='BLANK'; delete_branch_on_merge=$true; allow_auto_merge=$true; has_wiki=$false; has_projects=$false; has_issues=$false; has_discussions=$false; permissions=@{admin=$admin}; security_and_analysis=@{secret_scanning=@{status='enabled'};secret_scanning_push_protection=@{status='enabled'}} } | ConvertTo-Json -Depth 6 -Compress
   $global:LASTEXITCODE = 0; return
 }
 if ($path -match '/contents/\.github/workflows$') {
@@ -98,6 +103,7 @@ if ($path -match '/rulesets$') {
 }
 if ($path -match '/rulesets/([123])$') {
   $id = $Matches[1]
+  if ($env:FAKE_GH_CASE -eq 'checks-rule-rows-malformed' -and $id -in @('2','3')) { '{"rules":[{"type":"deletion"},null,{"type":42}]}'; $global:LASTEXITCODE = 0; return }
   if ($id -eq '2') { Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../rulesets/tags.json'); $global:LASTEXITCODE = 0; return }
   if ($id -eq '3') {
     if ($env:FAKE_GH_CASE -eq 'checks-detail-unavailable') { 'HTTP 404'; $global:LASTEXITCODE = 1; return }
@@ -184,7 +190,10 @@ if ($path -match '/actions/permissions/workflow$') { '{"default_workflow_permiss
 if ($path -match '/actions/permissions$') { '{"sha_pinning_required":true}'; $global:LASTEXITCODE = 0; return }
 if ($path -match '/community/profile$') { '{"files":{"pull_request_template":{"url":"fixture"}}}'; $global:LASTEXITCODE = 0; return }
 if ($path -match '/license$') { if ($env:FAKE_GH_CASE -like 'checks-*') { '{"license":{"spdx_id":"MIT"}}'; $global:LASTEXITCODE = 0; return }; 'HTTP 404'; $global:LASTEXITCODE = 1; return }
-if ($path -match '/topics$') { '{"names":["fixture"]}'; $global:LASTEXITCODE = 0; return }
+if ($path -match '/topics$') {
+  if ($env:FAKE_GH_CASE -eq 'checks-topics-malformed') { '{"names":["fixture",42]}' } else { '{"names":["fixture"]}' }
+  $global:LASTEXITCODE = 0; return
+}
 if ($path -match '/labels\?') {
   if ($env:FAKE_GH_CASE -like 'labels-*' -or $env:FAKE_GH_CASE -like 'checks-*') {
     "feat`ta2eeef`tNew feature or capability"

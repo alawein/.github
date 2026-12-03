@@ -166,13 +166,14 @@ function Invoke-PolicyScript([string]$Name, [string]$Case, [string]$Repo, [strin
   if (-not $Apply -and $calls -match '(?m)^api\s+-X\s+|(?m)^api\s+--method\s+|(?m)^api\s+.*--input') { throw "$Name attempted a mutation" }
   return [pscustomobject]@{ Out=$output; Code=$code; Calls=$calls }
 }
-function Invoke-ArchiveAudit([string]$Case, [string]$MapPath = '') {
+function Invoke-ArchiveAudit([string]$Case, [string]$MapPath = '', [string]$OutFile = '') {
   $env:FAKE_GH_CASE = $Case
   Set-Content -LiteralPath $env:FAKE_GH_LOG -Value ''
   $fixture = (Join-Path $PSScriptRoot 'fake-gh.ps1').Replace("'", "''")
   $script = (Join-Path $scripts 'audit-archive.ps1').Replace("'", "''")
   $map = $MapPath.Replace("'", "''")
-  $bootstrap = ". '$fixture'; function global:gh { Invoke-FakeGh @args }; function global:Get-Command { if (`$args[0] -eq 'gh.exe') { [pscustomobject]@{Source='gh'} } else { Microsoft.PowerShell.Core\Get-Command @args } }; & '$script' -Owner alawein-archive -PauseMs 0 -MapPath '$map'; exit `$LASTEXITCODE"
+  $file = $OutFile.Replace("'", "''")
+  $bootstrap = ". '$fixture'; function global:gh { Invoke-FakeGh @args }; function global:Get-Command { if (`$args[0] -eq 'gh.exe') { [pscustomobject]@{Source='gh'} } else { Microsoft.PowerShell.Core\Get-Command @args } }; & '$script' -Owner alawein-archive -PauseMs 0 -MapPath '$map' -OutFile '$file'; exit `$LASTEXITCODE"
   $output = (& $pwshPath -NoProfile -Command $bootstrap 2>&1 | Out-String)
   $code = $LASTEXITCODE
   $calls = Get-Content -LiteralPath $env:FAKE_GH_LOG
@@ -370,6 +371,37 @@ try {
   if ($unknown.Code -ne 2 -or $unknown.Out -notmatch '(?m)^UNKNOWN\s+README.md:' -or $unknown.Out -notmatch '(?m)^UNKNOWN\s+no dependabot.yml:') { throw "an empty success response was treated as proof of file presence: $($unknown.Out)" }
   $unknown = Invoke-PolicyScript verify-repo.ps1 checks-central-security-malformed alawein/example tool standard
   if ($unknown.Code -ne 2 -or $unknown.Out -notmatch '(?m)^UNKNOWN\s+SECURITY\.md \(repo or central alawein/\.github\):') { throw "a malformed central response was treated as proof of file presence: $($unknown.Out)" }
+  $badCases = [ordered]@{
+    'checks-description-malformed' = @('description')
+    'checks-topics-malformed' = @('topics set')
+    'checks-rule-rows-malformed' = @('ruleset main-protection readable', 'ruleset release-tags readable')
+  }
+  $misclassified = @()
+  foreach ($case in $badCases.Keys) {
+    $unknown = Invoke-PolicyScript verify-repo.ps1 $case alawein/example tool standard
+    foreach ($check in $badCases[$case]) {
+      if ($unknown.Code -ne 2 -or $unknown.Out -notmatch "(?m)^UNKNOWN\s+${check}:") { $misclassified += $case }
+    }
+    if ($case -eq 'checks-rule-rows-malformed' -and $unknown.Out -match '(?m)^(PASS|FAIL|EXCEPT)\s+(main-protection|release-tags) rule ') { $misclassified += 'malformed rules were evaluated' }
+  }
+  $unknown = Invoke-ArchiveAudit archive-malformed-topics
+  if ($unknown.Code -ne 2 -or $unknown.Out -notmatch 'UNKNOWN topics:') { $misclassified += 'archive-malformed-topics' }
+  $report = [IO.Path]::GetTempFileName()
+  try {
+    $limited = Invoke-ArchiveAudit archive-rate-limit -OutFile $report
+    $recorded = [string](Get-Content -Raw -LiteralPath $report)
+    if ($limited.Code -ne 2 -or $limited.Out -notmatch '(?m)^UNKNOWN ARCHIVE-later\r?$' -or $limited.Calls[-1] -ne 'api repos/alawein-archive/ARCHIVE-example/actions/permissions' -or
+        $recorded -notmatch '"scope":"ARCHIVE-example","check":"description prefix","status":"PASS"' -or $recorded -notmatch '"scope":"ARCHIVE-later","check":"read repo","status":"UNKNOWN"') {
+      $misclassified += 'archive-rate-limit'
+    }
+    Clear-Content -LiteralPath $report
+    $limited = Invoke-ArchiveAudit archive-inventory-rate-limit -OutFile $report
+    $recorded = [string](Get-Content -Raw -LiteralPath $report)
+    if ($limited.Code -ne 2 -or $recorded -notmatch '"check":"inventory coverage","status":"PASS"' -or $recorded -notmatch '"check":"repository inventory","status":"UNKNOWN"') {
+      $misclassified += 'archive-inventory-rate-limit'
+    }
+  } finally { Remove-Item -LiteralPath $report }
+  if ($misclassified.Count) { throw "readbacks misclassified: $($misclassified -join ', ')" }
   $good = Invoke-ArchiveAudit archive-clean
   if ($good.Code -ne 0 -or $good.Out -notmatch '(?m)^PASS ARCHIVE-example\r?$' -or $good.Out -match '(?m)^\s*FAIL.*2FA' -or -not ($good.Calls -match '^api orgs/alawein-archive/repos\?') -or $good.Calls -match '^repo ') { throw "archive audit did not verify the clean fixture with optional 2FA off and REST reads: $($good.Out)" }
   $drift = Invoke-ArchiveAudit archive-name-drift
