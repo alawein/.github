@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-AUDIT_SOURCE_SHA = "d85ba1585e9a46f81c9ae450528f480c07753d6b"
+AUDIT_SOURCE_SHA = "892abca2428bc5192f6bda6de210bd5447a46bde"
 AUDIT_SOURCE_HASH = "6ed5fa175f5bf69fb2836414a824d1b3f03da9b08515a23094505c2ba5e094fa"
 KIT_SHA = "cc3b595f8e9e92a9ed6fc63b3be177cc8a571965"
 BASH = (str(Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git/bin/bash.exe")

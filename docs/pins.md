@@ -62,7 +62,7 @@ inactive until the owner names activation.
 Existing published callers on older pins (including signed `v1.4.0` at
 `f5dbd4d7656e286e20d2aa24463253c32a56521b`) retain their old behavior until they
 adopt this freeze. The hygiene workflow checks out reviewed audit source
-`d85ba1585e9a46f81c9ae450528f480c07753d6b` (observed 2026-11-28 via
+`892abca2428bc5192f6bda6de210bd5447a46bde` (observed 2026-12-11 via
 `gh api repos/alawein/.github/commits/main --jq .sha`) and runs it with `--token-limited`.
 For published pins, use the full SHA with a `# vX.Y.Z` comment so dependency updates
 can propose the next bump. To bump, see [ci.md](ci.md), "Bump a pin".
