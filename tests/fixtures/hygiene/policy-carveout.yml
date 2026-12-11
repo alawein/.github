@@ -1,0 +1,23 @@
+# Good split shape: policy.yml owns `edited` on a per-run group; its gate uses the small runner.
+name: Policy
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+concurrency:
+  group: policy-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  run-pr-title:
+    uses: owner/kit/.github/workflows/pr-title.yml@0000000000000000000000000000000000000000
+
+  pr-title:
+    needs: [run-pr-title]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    steps:
+      - run: test "${{ needs.run-pr-title.result }}" = success

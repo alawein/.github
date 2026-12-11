@@ -220,6 +220,17 @@ ready PR count and branches without open PRs whose last commit is 30 days old.
 Commit age does not prove branch creation age. A per-repository report cannot
 enforce the global three-PR admission limit.
 
+The audited branch is the `default-branch` input (default `main`). On that
+branch the audit reads `.github/workflows` and `AGENTS.md` and reports cost-rule
+findings: CI-002 for a `ci.yml` with `edited` but no Mode A
+`metadata-${{ github.run_id }}` carve-out, CI-004 for a lint, title, policy or
+`always()` gate job not on `ubuntu-slim`, and CI-005 for a browser or cross-OS
+job on the pull request path without an `AGENTS.md` line naming `CI-005` and
+the job ID or its gate check (`run-e2e` reports as `e2e`). The checks match workflow text and cannot see runners or steps
+inside called workflows. It also reports this month's Actions minutes for the
+repository from billing usage, or `UNKNOWN` when the token cannot read it; the
+hosted token cannot.
+
 Reports go to the job log, step summary and runner-local JSON, with no artifact
 upload or mutating API. Observed drift is `WARN`; denied, malformed or incomplete
 data is `UNKNOWN` and exits nonzero. An empty observed response is distinct from

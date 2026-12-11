@@ -7,6 +7,10 @@ on:
         description: Comma-separated contexts expected in effective main rules.
         type: string
         default: markdown-lint,link-check,actionlint,pr-title
+      default-branch:
+        description: Branch whose protection and workflows are audited.
+        type: string
+        default: main
 
 permissions:
   contents: read
@@ -41,11 +45,15 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.10"
+      - name: Install hash-pinned PyYAML for workflow checks
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: --no-deps -r _kit/tests/requirements.txt
       - name: Report observed hygiene
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           EXPECTED_CHECKS: ${{ inputs.expected-required-checks }}
+          DEFAULT_BRANCH: ${{ inputs.default-branch }}
           OUTPUT: ${{ runner.temp }}/hygiene.json
         run: |
           python _kit/scripts/audit-hygiene.py --repository "$REPOSITORY" \

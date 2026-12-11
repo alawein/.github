@@ -1,5 +1,6 @@
 """Read-only audit fixtures include incomplete data, pagination and commit age."""
 import copy
+import functools
 from datetime import datetime, timezone
 import importlib.util
 from pathlib import Path
@@ -11,6 +12,8 @@ SCRIPT = Path(__file__).resolve().parents[1] / "audit-hygiene.py"
 REPO = "owner/repo"
 ROOT = "repos/" + REPO
 CHECKS = ["markdown-lint", "link-check", "actionlint", "pr-title"]
+NOW = datetime(2026, 10, 1, tzinfo=timezone.utc)
+USAGE = "users/owner/settings/billing/usage?year=2026&month=10"
 
 
 def load_module():
@@ -27,7 +30,12 @@ def load():
 def fixture():
     rules = [{"type": kind} for kind in ("deletion", "non_fast_forward", "required_signatures", "required_linear_history", "pull_request")]
     rules.append({"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": name} for name in CHECKS]}})
-    return {ROOT: {"default_branch": "main", "allow_squash_merge": True, "allow_merge_commit": False, "allow_rebase_merge": False},
+    return {ROOT: {"default_branch": "main", "allow_squash_merge": True, "allow_merge_commit": False, "allow_rebase_merge": False,
+                   "owner": {"login": "owner", "type": "User"}},
+            ROOT + "/contents/.github/workflows?ref=main": [],
+            USAGE: {"usageItems": [{"product": "actions", "unitType": "Minutes", "repositoryName": "repo", "quantity": 7.5},
+                                   {"product": "actions", "unitType": "GigabyteHours", "repositoryName": "repo", "quantity": 9},
+                                   {"product": "actions", "unitType": "Minutes", "repositoryName": "other", "quantity": 9}]},
             ROOT + "/rules/branches/main?per_page=100&page=1": rules,
             ROOT + "/branches/main/protection": classic_fixture(False),
             ROOT + "/rulesets?includes_parents=true&per_page=100&page=1": [{"id": 1, "enforcement": "active"}],
@@ -51,7 +59,7 @@ def classic_fixture(protected=True):
 class HygieneTests(unittest.TestCase):
     def setUp(self):
         self.module = load_module()
-        self.audit = self.module.audit
+        self.audit = functools.partial(self.module.audit, now=NOW)
         self.data = fixture()
         self.calls = []
 
@@ -337,6 +345,36 @@ class HygieneTests(unittest.TestCase):
             with self.assertRaises(self.module.HttpError) as caught:
                 self.module.gh_get(ROOT)
         self.assertEqual((caught.exception.status, caught.exception.message), (403, ""))
+
+    def test_actions_minutes_sum_this_repository_or_stay_unknown(self):
+        self.assertEqual(self.audit(self.fetch, REPO)["observed"]["actions_minutes"], 7.5)
+        self.data[USAGE] = self.module.HttpError(403, "Resource not accessible by integration")
+        result = self.audit(self.fetch, REPO)
+        self.assertEqual(result["observed"]["actions_minutes"], "UNKNOWN")
+        self.assertEqual((result["status"], result["unknown"]), ("LIMITED", []))
+        self.data[USAGE] = self.module.HttpError(502, "Bad Gateway")
+        self.assertEqual(self.audit(self.fetch, REPO)["status"], "UNKNOWN")
+
+    def test_default_branch_is_a_parameter(self):
+        for path in list(self.data):
+            if "main" in path:
+                self.data[path.replace("/main", "/trunk").replace("ref=main", "ref=trunk")] = self.data.pop(path)
+        self.data[ROOT]["default_branch"] = "trunk"
+        self.data[ROOT + "/branches?per_page=100&page=1"] = [{"name": "trunk", "commit": {"sha": "a" * 40}}]
+        self.assertEqual(self.audit(self.fetch, REPO, default_branch="trunk")["status"], "PASS")
+        self.assertNotIn(ROOT + "/branches/main/protection", self.calls)
+        self.assertEqual(self.audit(self.fetch, REPO)["status"], "UNKNOWN")  # main endpoints are not observed.
+        for branch in ("", "../x", "a?b=1", "/main", "a//b"):
+            with self.subTest(branch=branch):
+                self.assertEqual(self.audit(self.fetch, REPO, default_branch=branch)["unknown"], ["Invalid default branch."])
+
+    def test_workflow_listing_failure_is_unknown(self):
+        self.data[ROOT + "/contents/.github/workflows?ref=main"] = self.module.HttpError(403, "Forbidden")
+        result = self.audit(self.fetch, REPO)
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertIsNone(result["observed"]["ci_cost_findings"])
+        self.data[ROOT + "/contents/.github/workflows?ref=main"] = self.module.HttpError(404, "Not Found")
+        self.assertEqual(self.audit(self.fetch, REPO)["observed"]["ci_cost_findings"], [])
 
 
 if __name__ == "__main__":

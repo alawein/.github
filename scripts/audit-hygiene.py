@@ -4,6 +4,7 @@
 With --token-limited, fields GitHub returns only to admin tokens are reported as
 unverifiable (status LIMITED, exit 0) instead of UNKNOWN."""
 import argparse
+import base64
 from datetime import datetime, timezone
 import json
 import os
@@ -11,10 +12,21 @@ from pathlib import Path
 import re
 import subprocess
 
+try:
+    import yaml
+except ImportError:  # Workflow checks report UNKNOWN; the rest of the audit still runs.
+    yaml = None
+
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\Z")
 REQUIRED_CHECKS = ("markdown-lint", "link-check", "actionlint", "pr-title")
 # Only these replies mean the token lacks admin read; rate limits and races stay UNKNOWN.
 PERMISSION_DENIALS = {(403, "Resource not accessible by integration"), (404, "Not Found")}
+BRANCH = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\Z")
+# CI cost rules (docs/ci.md "Cost rules"). shortcut: text matching, not a workflow evaluator; upgrade if it misfires.
+BROWSER = re.compile(r"playwright|chromium|webkit|cypress|puppeteer|lighthouse|lhci|test:e2e|test:visual", re.I)
+CROSS_OS = re.compile(r"windows|macos", re.I)
+OFF_PR_PATH = re.compile(r"github\.event_name\s*==\s*'(push|schedule|workflow_dispatch)'|labels\.\*\.name")
+SMALL_JOB = re.compile(r"lint|title|policy", re.I)
 REQUIRED_RULES = {"deletion", "non_fast_forward", "required_signatures", "required_linear_history", "pull_request", "required_status_checks"}
 
 
@@ -26,7 +38,44 @@ class HttpError(OSError):
         self.status, self.message = status, message
 
 
-def audit(fetch, repository: str, *, required_checks=REQUIRED_CHECKS, now=None, token_limited=False) -> dict:
+def ci_cost_findings(workflows: dict, agents: str) -> list:
+    """CI-002, CI-004 and CI-005 findings for parsed workflows keyed by path; agents is AGENTS.md text."""
+    findings = []
+    for path, workflow in sorted(workflows.items()):
+        on = workflow.get("on", workflow.get(True))  # PyYAML reads a bare `on:` key as True.
+        on = {on: None} if isinstance(on, str) else dict.fromkeys(on) if isinstance(on, list) else on or {}
+        pull = on.get("pull_request") if "pull_request" in on else on.get("pull_request_target", False)
+        types = (pull or {}).get("types", []) if isinstance(pull, dict) or pull is None else []
+        concurrency = workflow.get("concurrency")
+        group, cancel = ((str(concurrency.get("group", "")), concurrency.get("cancel-in-progress"))
+                         if isinstance(concurrency, dict) else ("", None))
+        carve_out = ("metadata-" in group and "github.run_id" in group and "edited" in group
+                     and (cancel is False or "!= 'edited'" in str(cancel)))
+        if path.rsplit("/", 1)[-1] in ("ci.yml", "ci.yaml") and "edited" in types and not carve_out:
+            findings.append(f"CI-002: {path} reruns on edited without the Mode A metadata-${{{{ github.run_id }}}} carve-out.")
+        jobs = workflow.get("jobs") if isinstance(workflow.get("jobs"), dict) else {}
+        for job_id, job in jobs.items():
+            if not isinstance(job, dict):
+                continue
+            runner, condition = job.get("runs-on"), str(job.get("if", ""))
+            if (isinstance(runner, str) and "${{" not in runner and runner != "ubuntu-slim"
+                    and (SMALL_JOB.search(str(job_id)) or ("always()" in condition and job.get("needs")))):
+                findings.append(f"CI-004: {path} job {job_id} is a lint, title, policy or gate job on {runner}, not ubuntu-slim.")
+            if pull is False or OFF_PR_PATH.search(condition):
+                continue
+            # Called workflows hide their runners and steps; only this file's text is read.
+            # An exception may name the job or its kit gate check (run-e2e reports through e2e).
+            names = "|".join(re.escape(name) for name in {str(job_id), str(job_id).removeprefix("run-")})
+            if (BROWSER.search(json.dumps(job)) or CROSS_OS.search(json.dumps([runner, job.get("strategy")]))) and not any(
+                    "CI-005" in line and re.search(rf"(?<![\w-])({names})(?![\w-])", line)
+                    for line in agents.splitlines()):
+                findings.append(f"CI-005: {path} job {job_id} runs a browser or cross-OS suite on pull requests "
+                                "without a named exception in AGENTS.md.")
+    return findings
+
+
+def audit(fetch, repository: str, *, required_checks=REQUIRED_CHECKS, now=None, token_limited=False,
+          default_branch="main") -> dict:
     """Collect bounded observations using a fixtureable callback returning GET JSON."""
     now = now or datetime.now(timezone.utc)
     result = {"repository": repository, "captured_at": now.isoformat(), "status": "UNKNOWN",
@@ -36,6 +85,10 @@ def audit(fetch, repository: str, *, required_checks=REQUIRED_CHECKS, now=None, 
     if (not isinstance(repository, str) or not REPOSITORY.fullmatch(repository)
             or any(part in (".", "..") for part in repository.split("/"))):
         unknown.append("Invalid repository; expected OWNER/REPO.")
+        return result
+    if (not isinstance(default_branch, str) or not BRANCH.fullmatch(default_branch)
+            or any(part in (".", "..") for part in default_branch.split("/"))):
+        unknown.append("Invalid default branch.")
         return result
     root = "repos/" + repository
 
@@ -77,16 +130,16 @@ def audit(fetch, repository: str, *, required_checks=REQUIRED_CHECKS, now=None, 
                 findings.append("Merge settings are not squash only.")
         else:
             unknown.append("Repository merge flags missing or malformed.")
-        if metadata.get("default_branch") != "main":
+        if metadata.get("default_branch") != default_branch:
             if isinstance(metadata.get("default_branch"), str) and metadata["default_branch"]:
-                findings.append("Default branch is not main; effective rules below cover main only.")
+                findings.append(f"Default branch is not {default_branch}; effective rules below cover it only.")
             else:
                 unknown.append("Repository default branch missing or malformed.")
 
     result["coverage"] = {
-        "scope": "Configured main protection, not PR check execution or production acceptance.",
-        "rulesets": {"endpoint": root + "/rules/branches/main", "status": "UNKNOWN"},
-        "classic": {"endpoint": root + "/branches/main/protection", "status": "UNKNOWN"},
+        "scope": f"Configured {default_branch} protection, not PR check execution or production acceptance.",
+        "rulesets": {"endpoint": f"{root}/rules/branches/{default_branch}", "status": "UNKNOWN"},
+        "classic": {"endpoint": f"{root}/branches/{default_branch}/protection", "status": "UNKNOWN"},
         "bypass_actors": "Active repository/inherited rulesets only; not classic bypass coverage."}
     for key in ("effective_rules", "required_checks", "ruleset_rules", "ruleset_required_checks",
                 "classic_rules", "classic_required_checks", "classic_required_approvals", "classic_enforce_admins"):
@@ -107,7 +160,7 @@ def audit(fetch, repository: str, *, required_checks=REQUIRED_CHECKS, now=None, 
             records.append({"source": source, "context": check["context"], "app_id": app})
         return records
 
-    rules = pages(root + "/rules/branches/main")
+    rules = pages(f"{root}/rules/branches/{default_branch}")
     if rules is not None:
         try:
             types = {rule["type"] for rule in rules}
@@ -122,7 +175,7 @@ def audit(fetch, repository: str, *, required_checks=REQUIRED_CHECKS, now=None, 
         except (KeyError, TypeError, ValueError):
             unknown.append("Ruleset branch rules missing or malformed.")
 
-    classic_path = root + "/branches/main/protection"
+    classic_path = f"{root}/branches/{default_branch}/protection"
     try:
         classic = fetch(classic_path)
         if not isinstance(classic, dict):
@@ -260,7 +313,7 @@ def audit(fetch, repository: str, *, required_checks=REQUIRED_CHECKS, now=None, 
                 name = branch["name"]
                 if not isinstance(name, str) or not name:
                     raise ValueError("invalid branch name")
-                if name == "main" or name in open_heads:
+                if name == default_branch or name in open_heads:
                     continue
                 sha = branch["commit"]["sha"]
                 if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
@@ -282,6 +335,67 @@ def audit(fetch, repository: str, *, required_checks=REQUIRED_CHECKS, now=None, 
             observed["orphan_branches"] = orphans
         if orphans:
             findings.append("Branches without an open PR have last commits at least 30 days old; no cleanup performed.")
+
+    def contents(path, expected):
+        """Default-branch file or folder; an observed 404 is an empty value."""
+        try:
+            value = fetch(f"{root}/contents/{path}?ref={default_branch}")
+            if not isinstance(value, expected):
+                raise ValueError("invalid response shape")
+            if expected is dict:
+                return base64.b64decode(value["content"]).decode("utf-8")
+            return value
+        except HttpError as error:
+            if error.status == 404 and error.message == "Not Found":
+                return "" if expected is dict else []
+            unknown.append(f"{path}: HttpError")
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            unknown.append(f"{path}: {error.__class__.__name__}")
+        return None
+
+    observed["ci_cost_findings"] = None
+    listing = contents(".github/workflows", list)
+    if listing is not None:
+        workflows, agents, complete = {}, None, True
+        try:
+            names = [item["path"] for item in listing if item["type"] == "file"
+                     and item["name"].endswith((".yml", ".yaml"))]
+            if names and yaml is None:
+                raise ImportError("PyYAML missing")
+            if names:
+                agents = contents("AGENTS.md", dict)
+            for name in names:
+                text = contents(name, dict)
+                parsed = yaml.safe_load(text) if text else None
+                if not isinstance(parsed, dict):
+                    raise ValueError(f"{name} unreadable")
+                workflows[name] = parsed
+        except (ImportError, KeyError, TypeError, ValueError, *([yaml.YAMLError] if yaml else [])) as error:
+            unknown.append(f"Workflow files missing, malformed or unparsed: {error.__class__.__name__}")
+            complete = False
+        if complete and (agents is not None or not names):
+            observed["ci_cost_findings"] = ci_cost_findings(workflows, agents or "")
+            findings.extend(observed["ci_cost_findings"])
+
+    observed["actions_minutes"] = "UNKNOWN"
+    owner = metadata.get("owner") if isinstance(metadata, dict) else None
+    scope = {"User": "users", "Organization": "organizations"}.get(owner.get("type")) if isinstance(owner, dict) else None
+    if scope:
+        login, name = repository.split("/")
+        try:
+            usage = fetch(f"{scope}/{login}/settings/billing/usage?year={now.year}&month={now.month}")
+            observed["actions_minutes"] = round(sum(
+                item["quantity"] for item in usage["usageItems"] if item.get("product") == "actions"
+                and item.get("unitType") == "Minutes" and item.get("repositoryName") == name), 1)
+        except HttpError as error:
+            if error.status not in (401, 403, 404):
+                unknown.append("Actions billing usage: HttpError")
+            else:
+                unverifiable.append("Actions minutes need a token that can read billing usage.")
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            unknown.append(f"Actions billing usage: {error.__class__.__name__}")
+    elif metadata is not None:
+        unknown.append("Repository owner type missing or malformed.")
     result["status"] = ("UNKNOWN" if unknown else "WARN" if findings
                         else "LIMITED" if unverifiable else "PASS")
     return result
@@ -310,6 +424,8 @@ def main():
     parser.add_argument("--repository", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--required-checks", default=",".join(REQUIRED_CHECKS))
+    # The environment default lets older pinned audit sources ignore a newer caller input.
+    parser.add_argument("--default-branch", default=os.environ.get("DEFAULT_BRANCH") or "main")
     parser.add_argument("--token-limited", action="store_true",
                         help="Report admin-only fields as unverifiable instead of UNKNOWN.")
     args = parser.parse_args()
@@ -317,7 +433,8 @@ def main():
     if not checks:
         parser.error("--required-checks must contain at least one check")
     fetch = gh_get if os.environ.get("GH_TOKEN") else lambda path: (_ for _ in ()).throw(OSError("GH_TOKEN missing"))
-    report = audit(fetch, args.repository, required_checks=checks, token_limited=args.token_limited)
+    report = audit(fetch, args.repository, required_checks=checks, token_limited=args.token_limited,
+                   default_branch=args.default_branch)
     encoded = json.dumps(report, indent=2, ensure_ascii=True) + "\n"
     args.output.write_text(encoded, encoding="utf-8")
     print(encoded, end="")
@@ -327,6 +444,7 @@ def main():
             stream.write(f"## Hygiene: {report['status']}\n\n")
             stream.write(f"Findings: {len(report['findings'])}; UNKNOWN entries: {len(report['unknown'])}; "
                          f"unverifiable with this token: {len(report['unverifiable'])}.\n\n")
+            stream.write(f"Actions minutes this month: {report['observed'].get('actions_minutes', 'UNKNOWN')}.\n\n")
             stream.write("Report details are in the job log and local JSON output. No changes were made.\n")
     return 2 if report["unknown"] else 0
 
