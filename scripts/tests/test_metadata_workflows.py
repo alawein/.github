@@ -10,7 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 AUDIT_SOURCE_SHA = "d85ba1585e9a46f81c9ae450528f480c07753d6b"
-AUDIT_SOURCE_HASH = "21e8f4a3b22af15a4b2468c99d27f8aad3062f9eca2b4918a3f5098000f18592"
+AUDIT_SOURCE_HASH = "6ed5fa175f5bf69fb2836414a824d1b3f03da9b08515a23094505c2ba5e094fa"
 KIT_SHA = "cc3b595f8e9e92a9ed6fc63b3be177cc8a571965"
 BASH = (str(Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git/bin/bash.exe")
         if os.name == "nt" else shutil.which("bash"))
