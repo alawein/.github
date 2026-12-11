@@ -412,7 +412,8 @@ Before cutting a kit freeze advance or release tag that redistributes templates:
   authorize any other workflow.
 - Every job has `timeout-minutes`.
 - Kit jobs and distributed templates use `ubuntu-24.04`, never `ubuntu-latest`
-  (a root test enforces it); hosted image software still changes.
+  (a root test enforces it); hosted image software still changes. The always-report
+  gate jobs in the starters use `ubuntu-slim` (CI-004; smoke run 48897368462 passed).
 - Concurrency cancels older runs on the same PR. Runs on `main` are never
   canceled.
 - Each reusable workflow uses its own concurrency prefix, so it never clashes
