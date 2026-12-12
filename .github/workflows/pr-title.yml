@@ -14,7 +14,7 @@ concurrency:
 jobs:
   lint:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
       - name: Refuse to run in an archive repo
