@@ -415,11 +415,10 @@ Before cutting a kit freeze advance or release tag that redistributes templates:
   `ubuntu-slim` (CI-004). `node-ci`, `python-ci`, `metadata-tests`, hygiene,
   and Claude review stay on `ubuntu-24.04` unless a later smoke says otherwise.
   Never use `ubuntu-latest` (a root test enforces it); hosted image software
-  still changes. Starter always-report gate jobs use `ubuntu-slim`
-  (CI-004; smoke run 48897368462 passed). Stub gates in
+  still changes. Starter and stub always-report gate jobs use `ubuntu-slim`
+  (CI-004; smoke run 48897368462 passed). Stub gates live in
   `templates/workflows/{docs,node,python,site}.yml` and
-  `pr-policy.jobs.yml` currently use `ubuntu-24.04` and target `ubuntu-slim`
-  until the sibling stub PR lands.
+  `pr-policy.jobs.yml`.
 - Concurrency cancels older runs on the same PR. Runs on `main` are never
   canceled.
 - Each reusable workflow uses its own concurrency prefix, so it never clashes
