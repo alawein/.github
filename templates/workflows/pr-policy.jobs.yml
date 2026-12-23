@@ -25,7 +25,7 @@ run-pr-policy:
 pr-policy:
   needs: [run-pr-policy]
   if: ${{ always() }}
-  runs-on: ubuntu-24.04
+  runs-on: ubuntu-slim
   timeout-minutes: 1
   permissions: {}
   steps:
