@@ -411,13 +411,30 @@ Before cutting a kit freeze advance or release tag that redistributes templates:
   That secret is never printed, never written to logs or artifacts, and does not
   authorize any other workflow.
 - Every job has `timeout-minutes`.
-- Kit jobs and distributed templates use `ubuntu-24.04`, never `ubuntu-latest`
-  (a root test enforces it); hosted image software still changes. The always-report
-  gate jobs in the starters use `ubuntu-slim` (CI-004; smoke run 48897368462 passed).
+- Lint producers, title and policy checks, and always-report gate jobs use
+  `ubuntu-slim` (CI-004). `node-ci`, `python-ci`, `metadata-tests`, hygiene,
+  and Claude review stay on `ubuntu-24.04` unless a later smoke says otherwise.
+  Never use `ubuntu-latest` (a root test enforces it); hosted image software
+  still changes. Starter always-report gate jobs already use `ubuntu-slim`
+  (smoke run 48897368462 passed). Distributed stub gates in
+  `templates/workflows/{docs,node,python,site}.yml` and
+  `pr-policy.jobs.yml` are intended to match those starters on `ubuntu-slim`.
+  Their YAML still names `ubuntu-24.04` on this revision.
 - Concurrency cancels older runs on the same PR. Runs on `main` are never
   canceled.
 - Each reusable workflow uses its own concurrency prefix, so it never clashes
   with the caller's group.
+
+Remaining `ubuntu-24.04` exceptions:
+
+| Job | Where | Runner |
+| --- | --- | --- |
+| `metadata-tests` | kit `.github/workflows/ci.yml` | `ubuntu-24.04` |
+| `node-ci` | `.github/workflows/node-ci.yml` (default `runner`; forks forced) | `ubuntu-24.04` |
+| `python-ci` | `.github/workflows/python-ci.yml` (default `runner`; forks forced) | `ubuntu-24.04` |
+| hygiene `audit` | `.github/workflows/hygiene.yml` | `ubuntu-24.04` |
+| Claude `review` | `.github/workflows/claude-review.yml` | `ubuntu-24.04` |
+| `pr-policy` producer `check` | `.github/workflows/pr-policy.yml` | `ubuntu-24.04` |
 
 ## Pin policy
 
