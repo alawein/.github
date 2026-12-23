@@ -11,6 +11,7 @@ pins used in `.github/workflows/`. When a workflow changes, regenerate it from t
 
 | Action | Tag | Full SHA | Verified | Source repo |
 | --- | --- | --- | --- | --- |
+| actions/cache | v6.1.0 | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | 2026-12-23 | actions/cache |
 | actions/checkout | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | 2026-09-30 | actions/checkout |
 | actions/setup-node | v7.0.0 | `820762786026740c76f36085b0efc47a31fe5020` | 2026-09-30 | actions/setup-node |
 | actions/setup-node | v7.1.0 | `949feb2413d6458794dcd2491c4babbbce0c15c1` | 2026-11-13 | actions/setup-node |

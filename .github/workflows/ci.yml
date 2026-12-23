@@ -89,7 +89,14 @@ jobs:
           npm exec --yes --package=renovate@44.238.1 -- node scripts/tests/test-update-policy-events.mjs
       # The root suite runs generated consumers through actionlint, just and lychee (the version
       # lychee-action v2.9.0 installs). Release archives are pinned by version and sha256 like
-      # lint-actions.yml; change version and checksum together.
+      # lint-actions.yml; change version and checksum together. Cache the archives by those
+      # versions and hashes; the install step still verifies sha256 on cache hit and miss.
+      - name: Cache actionlint, just and lychee archives
+        if: steps.gen.outputs.heavy == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tool-archives
+          key: metadata-tool-archives-${{ runner.os }}-${{ runner.arch }}-actionlint-1.7.12-8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8-just-1.59.0-409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e-lychee-0.24.2-73657a111819a30c47c08352896796f23d64e4eb2b3ed39b6d32149241566fc5
       - name: Install actionlint v1.7.12, just 1.59.0 and lychee 0.24.2
         if: steps.gen.outputs.heavy == 'true'
         shell: bash
@@ -103,19 +110,24 @@ jobs:
         run: |
           set -euo pipefail
           bin="$RUNNER_TEMP/bin"
-          mkdir -p "$bin"
+          archives="$RUNNER_TEMP/tool-archives"
+          mkdir -p "$bin" "$archives"
+          fetch() {
+            local archive="$1" url="$2" hash="$3"
+            if [ ! -f "$archives/$archive" ]; then
+              curl -fsSL --retry 3 -o "$archives/$archive" "$url"
+            fi
+            echo "${hash}  $archives/$archive" | sha256sum --check -
+          }
           archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
-          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check -
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$bin" actionlint
+          fetch "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}" "$ACTIONLINT_SHA256"
+          tar -xzf "$archives/$archive" -C "$bin" actionlint
           archive="just-${JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/casey/just/releases/download/${JUST_VERSION}/${archive}"
-          echo "${JUST_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check -
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$bin" just
+          fetch "$archive" "https://github.com/casey/just/releases/download/${JUST_VERSION}/${archive}" "$JUST_SHA256"
+          tar -xzf "$archives/$archive" -C "$bin" just
           archive="lychee-x86_64-unknown-linux-musl.tar.gz"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/${archive}"
-          echo "${LYCHEE_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check -
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$bin" --strip-components=1 lychee-x86_64-unknown-linux-musl/lychee
+          fetch "$archive" "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/${archive}" "$LYCHEE_SHA256"
+          tar -xzf "$archives/$archive" -C "$bin" --strip-components=1 lychee-x86_64-unknown-linux-musl/lychee
           echo "$bin" >> "$GITHUB_PATH"
           # Same-job reuse: later steps call actionlint, just and lychee from PATH (no second install).
           # The root lychee tests fail instead of skipping when CI=true and this is unset.
