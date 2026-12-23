@@ -1,0 +1,11 @@
+# Synthetic opt-in policy fragment with the intended slim always-report gate.
+run-policy:
+  uses: example/policy.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+policy:
+  needs: [run-policy]
+  if: ${{ always() }}
+  runs-on: ubuntu-slim
+  timeout-minutes: 1
+  permissions: {}
+  steps:
+    - run: test "$RESULT" = "success"

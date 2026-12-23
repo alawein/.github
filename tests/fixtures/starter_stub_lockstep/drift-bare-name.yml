@@ -1,0 +1,22 @@
+# Synthetic stub drift: required bare gate name was renamed.
+jobs:
+  run-lint:
+    uses: example/lint.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  markdown-lint:
+    needs: [run-lint]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - run: test "$RESULT" = "success"
+  run-title:
+    uses: example/title.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  title:
+    needs: [run-title]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - run: test "$RESULT" = "success"
