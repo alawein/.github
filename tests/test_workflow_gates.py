@@ -596,7 +596,7 @@ class StarterStubLockstepFixtureTests(unittest.TestCase):
 
 class StarterStubLockstepLiveTests(unittest.TestCase):
     def test_starters_and_stubs_lockstep_on_slim_gates(self):
-        # Current main still has stub gates on ubuntu-24.04; this stays red until that YAML moves.
+        # Starters and stubs must keep slim always-report gates in lockstep.
         for starter, stub, required in STARTER_STUB_PAIRS:
             starter_path = ROOT / "templates/starters" / starter / ".github/workflows/ci.yml"
             stub_path = ROOT / "templates/workflows" / stub
