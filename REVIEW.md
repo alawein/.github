@@ -66,8 +66,13 @@ version or hash change, never formatting.
 
 - Workflows: full-SHA pins with a version comment that match `docs/pins.md`,
   `persist-credentials: false`, least-privilege `permissions`, a
-  `timeout-minutes`, `ubuntu-24.04` rather than `ubuntu-latest`, no new
-  `pull_request_target`, and no secrets in fork-reachable jobs.
+  `timeout-minutes`, never `ubuntu-latest`. Lint producers, title checks,
+  kit `policy.yml` always-report gates, and starter and stub always-report
+  gates use `ubuntu-slim`. `node-ci`, `python-ci`, `metadata-tests`, hygiene,
+  and Claude review stay `ubuntu-24.04`. Remaining `ubuntu-24.04` exceptions,
+  including the reusable `pr-policy.yml` producer, are in the table in
+  [docs/ci.md](docs/ci.md#permission-rules).
+  No new `pull_request_target`, and no secrets in fork-reachable jobs.
 - Only `policy.yml` reruns on `edited`; required check names stay unchanged.
 - `templates/`: placeholders stay intentional, and every template pins the
   same kit revision.
