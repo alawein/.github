@@ -223,8 +223,10 @@ slug. Do not launch those helpers with `inherit` when a Cheap slug is listed.
 
 For routine code, tests, documentation, and safe dependency maintenance in an
 owner-owned repository, the owner's December 2026 standing direction selects
-mode (c) by default. Identify the exact repository, base branch and changed
-files before publishing. These modes remain available:
+mode (c) by default. In the MAIOS repository, this is called MODE B
+(default since PR #1905); MAIOS MODE A instead waits for owner merge. Identify
+the exact repository, base branch, and changed files before publishing.
+These modes remain available:
 
 - (a) Review before publishing: prepare locally; ask before pushing/opening a
   PR, then ask separately before merging.
