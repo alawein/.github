@@ -167,6 +167,10 @@ class CiGateListTests(unittest.TestCase):
                 self.assertIn("github.run_id", concurrency["group"])
                 self.assertIs(concurrency["cancel-in-progress"], False)
 
+    def test_reusable_pr_policy_check_runs_on_ubuntu_slim(self):
+        self.assertEqual(workflow("pr-policy.yml")["jobs"]["check"]["runs-on"], "ubuntu-slim")
+        self.assertEqual(workflow("pr-title.yml")["jobs"]["lint"]["runs-on"], "ubuntu-slim")
+
     def test_no_workflow_runs_on_ubuntu_latest(self):
         # ubuntu-latest moved callers to a new image without review; pin the image instead.
         paths = sorted((ROOT / ".github" / "workflows").glob("*.yml")) + sorted((ROOT / "templates").rglob("*.yml"))

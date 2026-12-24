@@ -65,12 +65,29 @@ class MetadataPathFilterTests(unittest.TestCase):
         self.assertIn("renovate-config-validator", heavy_runs)
         self.assertIn("test-update-policy-events.mjs", heavy_runs)
 
+        cache = next(s for s in steps if s.get("name") == "Cache actionlint, just and lychee archives")
+        self.assertEqual(cache["if"], "steps.gen.outputs.heavy == 'true'")
+        self.assertEqual(cache["uses"], "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9")
+        self.assertEqual(cache["with"]["path"], "${{ runner.temp }}/tool-archives")
+        key = cache["with"]["key"]
+        for token in (
+            "actionlint-1.7.12-8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+            "just-1.59.0-409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e",
+            "lychee-0.24.2-73657a111819a30c47c08352896796f23d64e4eb2b3ed39b6d32149241566fc5",
+        ):
+            self.assertIn(token, key)
+        self.assertNotIn("restore-keys", cache["with"])
+
         install = next(s for s in steps if s.get("name", "").startswith("Install actionlint"))
         self.assertEqual(install["if"], "steps.gen.outputs.heavy == 'true'")
         env = install["env"]
         self.assertEqual(env["ACTIONLINT_SHA256"], "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8")
         self.assertEqual(env["JUST_SHA256"], "409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e")
         self.assertEqual(env["LYCHEE_SHA256"], "73657a111819a30c47c08352896796f23d64e4eb2b3ed39b6d32149241566fc5")
+        self.assertEqual(install["run"].count("sha256sum --check -"), 1)
+        self.assertIn('echo "${hash}  $archives/$archive" | sha256sum --check -', install["run"])
+        self.assertIn('if [ ! -f "$archives/$archive" ]; then', install["run"])
+        self.assertEqual(ci_jobs()["metadata-tests"]["runs-on"], "ubuntu-24.04")
 
 
 if __name__ == "__main__":
