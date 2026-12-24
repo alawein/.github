@@ -14,12 +14,13 @@ reviewed before it joins `main`.
 
 ## Who does what
 
-The owner selects the execution mode for each named repository, target branch
-and change scope before publishing. The three modes and separate gates live in
-the [agent Safety floor](agents.md#safety-floor); every procedure below follows
-that selection. Agents prepare changes, checks, independent review and PR text,
-then publish and merge only as that mode permits. Mode (b) waits for explicit
-owner merge approval even when checks and GitHub review are green.
+Routine work in an owner-owned repository defaults to autonomous mode (c),
+under the owner's December 2026 standing direction. The exact repository,
+base branch, and changed scope are still identified before publishing. The
+[agent Safety floor](agents.md#safety-floor) controls exceptions and named
+owner holds. Agents prepare changes, checks, independent review and PR text,
+then publish and merge as the selected mode permits. Mode (b) still waits for
+specific owner approval; green checks do not override that selection.
 
 Settings, rulesets, secrets, app access, releases and deployments need separate
 named authorization. Desired settings are not proof they are active; live
@@ -86,15 +87,18 @@ The short rule set every agent and person follows. The sections below hold the
 detail.
 
 - One topic is one branch (`type/short-topic`) and one PR.
-- Make commits locally and sign them (`git commit -S`). Rulesets require signed
-  commits, and a commit made through the API is unsigned, so its PR stays blocked.
+- Prefer locally signed commits (`git commit -S`) when available. GitHub API
+  commits are unsigned: do not claim a signature for them. The revised public
+  template permits reviewed API commits, but live public rulesets continue to
+  enforce signatures until the owner explicitly applies and verifies a settings
+  migration. Never bypass the active GitHub rule.
 - The PR body links an issue or has a `No-issue: <reason>` line.
 - Open the PR and mark it ready when checks and review are in place for the
   selected [task mode](agents.md#safety-floor). Use `gh pr merge --auto --squash`
-  only in mode (c) when autonomous merge is in scope for that task; modes (a)
-  and (b) need explicit owner merge approval even when checks and review are
-  green. Squash is the only merge method, and GitHub deletes the remote branch on
-  merge.
+  for eligible routine mode (c) work only when GitHub supports it and required
+  checks and reviews pass on the exact head; otherwise use the verified normal
+  squash-merge path. Modes (a) and (b) still need specific owner authorization.
+  Squash is the only merge method, and GitHub deletes the branch on merge.
 - After merges, run `pwsh scripts/repo-sweep.ps1 clean` to preview and `clean -Apply`
   to remove merged local branches and their clean worktrees. It never forces,
   fetches, or deletes ignored or untracked files.
@@ -290,7 +294,7 @@ after application; a local template or successful dry run proves neither.
 
 | File | Name in GitHub | Applies to | Rules |
 | --- | --- | --- | --- |
-| `main-public.json` | `main-protection` | `main` in public repos | No deletion, no force push, linear history, signed commits, PR with 0 approvals and squash only, the required checks |
+| `main-public.json` | `main-protection` | `main` in public repos | No deletion or force push, linear history, PR with 0 approvals and squash only, the required checks; commit signatures optional after a verified settings migration |
 | `main-site.json` | `main-guard` | Private sites | No deletion or force push, linear history, PR with 0 approvals and squash only, four shared checks plus `node-ci` |
 | `main-hub.json` | `main-guard` | Approved private hub profile | No deletion or force push, required `check` |
 | `main-private.json` | `main-guard` | `main` in private repos | No deletion, no force push |
@@ -324,15 +328,15 @@ not merged. `CODEOWNERS`, workflows, and the license stay per repo.
 A commit signature verifies a signing identity; it does not prove who wrote
 every line. Record GitHub's observed verification state before promotion.
 
-- Public policy requires signed commits on `main`. Unsigned head commits can
-  block a squash merge even when GitHub would sign its final commit. Do not
-  promise that an unsigned branch will pass. See
-  [GitHub's signing rule](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-signed-commits).
-- Private repos leave the rule out. Sign locally anyway once you have a key.
-- Keep local edits moving while signing is unavailable, but block promotion
-  until the owner verifies signing identity, head signatures and the actual
-  merge path. Never disable the rule to pass. No signing test authorizes a
-  commit, push or merge by itself.
+- Prefer signed local commits, especially for release and security-critical
+  changes. A signature verifies an identity, not the correctness of a patch.
+- Public branch protection no longer needs to require signatures for routine
+  API-backed development, but live public rulesets still do until updated via
+  the owner-authorized settings migration. Never claim they changed merely
+  because this template changed. Confirm live effective rules before merging.
+- Maintain pull requests, required CI, squash-only history, branch deletion
+  and non-fast-forward protection. Do not add a signing bypass actor.
+- Signed release tags retain their own rules; this policy does not change them.
 - The owner registers one key for all tools under named approval:
   1. Create an SSH key of type ed25519 and keep it in your password manager's
      SSH agent, so nothing prompts during an agent run.
