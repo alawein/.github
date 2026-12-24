@@ -1,0 +1,11 @@
+# Synthetic opt-in policy fragment whose always-report gate is still ubuntu-24.04.
+run-policy:
+  uses: example/policy.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+policy:
+  needs: [run-policy]
+  if: ${{ always() }}
+  runs-on: ubuntu-24.04
+  timeout-minutes: 1
+  permissions: {}
+  steps:
+    - run: test "$RESULT" = "success"

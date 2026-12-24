@@ -1,0 +1,22 @@
+# Synthetic pair that agrees with itself but stays on ubuntu-24.04.
+jobs:
+  run-lint:
+    uses: example/lint.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  lint:
+    needs: [run-lint]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - run: test "$RESULT" = "success"
+  run-title:
+    uses: example/title.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  title:
+    needs: [run-title]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - run: test "$RESULT" = "success"

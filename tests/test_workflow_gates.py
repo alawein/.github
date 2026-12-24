@@ -442,5 +442,186 @@ class DistributedGateTests(unittest.TestCase):
         self.assertIn("still cancel superseded runs", fragment)
 
 
+# Intended end state after stub gates move to ubuntu-slim (CI-004).
+INTENDED_GATE_RUNNER = "ubuntu-slim"
+INTENDED_GATE_IF = "${{ always() }}"
+INTENDED_GATE_TIMEOUT = 1
+INTENDED_GATE_PERMISSIONS = {}
+LOCKSTEP_FIELDS = ("runs-on", "if", "permissions", "timeout-minutes")
+FLEET_BASE_GATES = ("markdown-lint", "link-check", "actionlint", "pr-title")
+STARTER_STUB_PAIRS = (
+    ("docs", "docs.yml", FLEET_BASE_GATES),
+    ("typescript", "node.yml", FLEET_BASE_GATES + ("node-ci",)),
+    ("site", "site.yml", FLEET_BASE_GATES + ("node-ci",)),
+    ("python", "python.yml", FLEET_BASE_GATES + ("python-ci",)),
+    ("lab", "python.yml", FLEET_BASE_GATES + ("python-ci",)),
+)
+LOCKSTEP_FIXTURES = ROOT / "tests" / "fixtures" / "starter_stub_lockstep"
+FIXTURE_REQUIRED_GATES = ("lint", "title")
+
+
+def load_workflow_jobs(path):
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict):
+        return {}
+    jobs = doc["jobs"] if isinstance(doc.get("jobs"), dict) else doc
+    return {name: job for name, job in jobs.items() if isinstance(job, dict)}
+
+
+def always_report_gates(jobs):
+    return {
+        name: job
+        for name, job in jobs.items()
+        if "uses" not in job and "always()" in str(job.get("if", ""))
+    }
+
+
+def intended_gate_problems(label, name, job):
+    problems = []
+    if job.get("if") != INTENDED_GATE_IF:
+        problems.append(f"{label}:{name} if={job.get('if')!r}, expected {INTENDED_GATE_IF}")
+    if job.get("permissions") != INTENDED_GATE_PERMISSIONS:
+        problems.append(f"{label}:{name} permissions={job.get('permissions')!r}, expected {{}}")
+    if job.get("timeout-minutes") != INTENDED_GATE_TIMEOUT:
+        problems.append(
+            f"{label}:{name} timeout-minutes={job.get('timeout-minutes')!r}, expected {INTENDED_GATE_TIMEOUT}"
+        )
+    if job.get("runs-on") != INTENDED_GATE_RUNNER:
+        problems.append(
+            f"{label}:{name} runs-on={job.get('runs-on')!r}, expected {INTENDED_GATE_RUNNER}"
+        )
+    return problems
+
+
+def starter_stub_gate_problems(starter_jobs, stub_jobs, required_names, *, starter_label, stub_label):
+    """Return lockstep problems for starter ci.yml vs matching templates/workflows stub."""
+    problems = []
+    required = tuple(sorted(required_names))
+    starter_gates = always_report_gates(starter_jobs)
+    stub_gates = always_report_gates(stub_jobs)
+    starter_names = tuple(sorted(starter_gates))
+    stub_names = tuple(sorted(stub_gates))
+    if starter_names != required:
+        problems.append(f"{starter_label} bare names {starter_names} != {required}")
+    if stub_names != required:
+        problems.append(f"{stub_label} bare names {stub_names} != {required}")
+    if starter_names != stub_names:
+        problems.append(f"{starter_label} and {stub_label} bare names disagree: {starter_names} vs {stub_names}")
+    for name in required_names:
+        for label, gates in ((starter_label, starter_gates), (stub_label, stub_gates)):
+            job = gates.get(name)
+            if job is not None:
+                problems.extend(intended_gate_problems(label, name, job))
+        if name in starter_gates and name in stub_gates:
+            for field in LOCKSTEP_FIELDS:
+                left, right = starter_gates[name].get(field), stub_gates[name].get(field)
+                if left != right:
+                    problems.append(
+                        f"{name} {field} disagrees: {starter_label}={left!r} {stub_label}={right!r}"
+                    )
+    return problems
+
+
+def fragment_gate_problems(path, required_names, *, label):
+    jobs = load_workflow_jobs(path)
+    gates = always_report_gates(jobs)
+    problems = []
+    required = tuple(sorted(required_names))
+    names = tuple(sorted(gates))
+    if names != required:
+        problems.append(f"{label} bare names {names} != {required}")
+    for name in required_names:
+        job = gates.get(name)
+        if job is not None:
+            problems.extend(intended_gate_problems(label, name, job))
+    return problems
+
+
+class StarterStubLockstepFixtureTests(unittest.TestCase):
+    def pair_problems(self, starter_name, stub_name):
+        return starter_stub_gate_problems(
+            load_workflow_jobs(LOCKSTEP_FIXTURES / starter_name),
+            load_workflow_jobs(LOCKSTEP_FIXTURES / stub_name),
+            FIXTURE_REQUIRED_GATES,
+            starter_label=starter_name,
+            stub_label=stub_name,
+        )
+
+    def test_agreeing_slim_fixture_passes(self):
+        self.assertEqual(self.pair_problems("agreeing-slim.yml", "agreeing-slim.yml"), [])
+
+    def test_agreeing_2404_fixture_fails_intended_slim_end_state(self):
+        problems = self.pair_problems("agreeing-2404.yml", "agreeing-2404.yml")
+        self.assertTrue(problems)
+        self.assertTrue(any("runs-on='ubuntu-24.04'" in item and "ubuntu-slim" in item for item in problems))
+
+    def test_runs_on_drift_is_caught(self):
+        problems = self.pair_problems("agreeing-slim.yml", "drift-runs-on.yml")
+        self.assertTrue(any("runs-on" in item for item in problems))
+
+    def test_missing_always_is_caught(self):
+        problems = self.pair_problems("agreeing-slim.yml", "drift-always.yml")
+        self.assertTrue(any("bare names" in item for item in problems))
+
+    def test_permissions_drift_is_caught(self):
+        problems = self.pair_problems("agreeing-slim.yml", "drift-permissions.yml")
+        self.assertTrue(any("permissions" in item for item in problems))
+
+    def test_timeout_drift_is_caught(self):
+        problems = self.pair_problems("agreeing-slim.yml", "drift-timeout.yml")
+        self.assertTrue(any("timeout-minutes" in item for item in problems))
+
+    def test_bare_name_drift_is_caught(self):
+        problems = self.pair_problems("agreeing-slim.yml", "drift-bare-name.yml")
+        self.assertTrue(any("bare names" in item for item in problems))
+
+    def test_policy_fragment_slim_fixture_passes(self):
+        self.assertEqual(
+            fragment_gate_problems(
+                LOCKSTEP_FIXTURES / "policy-fragment-slim.yml",
+                ("policy",),
+                label="policy-fragment-slim.yml",
+            ),
+            [],
+        )
+
+    def test_policy_fragment_2404_fixture_fails(self):
+        problems = fragment_gate_problems(
+            LOCKSTEP_FIXTURES / "policy-fragment-2404.yml",
+            ("policy",),
+            label="policy-fragment-2404.yml",
+        )
+        self.assertTrue(any("runs-on='ubuntu-24.04'" in item for item in problems))
+
+
+class StarterStubLockstepLiveTests(unittest.TestCase):
+    def test_starters_and_stubs_lockstep_on_slim_gates(self):
+        # Starters and stubs must keep slim always-report gates in lockstep.
+        for starter, stub, required in STARTER_STUB_PAIRS:
+            starter_path = ROOT / "templates/starters" / starter / ".github/workflows/ci.yml"
+            stub_path = ROOT / "templates/workflows" / stub
+            with self.subTest(starter=starter, stub=stub):
+                self.assertTrue(starter_path.exists(), starter_path)
+                self.assertTrue(stub_path.exists(), stub_path)
+                problems = starter_stub_gate_problems(
+                    load_workflow_jobs(starter_path),
+                    load_workflow_jobs(stub_path),
+                    required,
+                    starter_label=str(starter_path.relative_to(ROOT)),
+                    stub_label=str(stub_path.relative_to(ROOT)),
+                )
+                self.assertEqual(problems, [])
+
+    def test_pr_policy_fragment_gate_is_slim_always_report(self):
+        path = ROOT / "templates/workflows/pr-policy.jobs.yml"
+        problems = fragment_gate_problems(
+            path,
+            ("pr-policy",),
+            label=str(path.relative_to(ROOT)),
+        )
+        self.assertEqual(problems, [])
+
+
 if __name__ == "__main__":
     unittest.main()
+
