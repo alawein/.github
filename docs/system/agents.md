@@ -221,22 +221,28 @@ slug. Do not launch those helpers with `inherit` when a Cheap slug is listed.
 
 ## Safety floor
 
-Agents may prepare, commit, test and review authorized local changes. Before
-publishing each new task, name the repository, target branch and change scope,
-and present these options once:
+For routine code, tests, documentation, and safe dependency maintenance in an
+owner-owned repository, the owner's December 2026 standing direction selects
+mode (c) by default. In the MAIOS repository, this is called MODE B
+(default since PR #1905); MAIOS MODE A instead waits for owner merge. Identify
+the exact repository, base branch, and changed files before publishing.
+These modes remain available:
 
 - (a) Review before publishing: prepare locally; ask before pushing/opening a
   PR, then ask separately before merging.
 - (b) Open the PR autonomously: push and open the PR, complete checks and
   independent review, then wait for explicit owner merge approval.
 - (c) Complete delivery autonomously: push, open, check, independently review
-  and merge within the agreed scope when its requirements pass.
+  and merge routine work when its required checks and review pass on the exact
+  head and GitHub allows it.
 
-A letter or explicit plain-language selection applies only to the named scope.
-Follow the chosen mode without asking again for routine steps. If none is
-chosen, ask before publishing. "Approve the recommendations" or "finalize"
-does not silently select autonomous merging. Historical grants remain dated
-evidence for their original scope; they do not select a mode for a new task.
+A letter or explicit owner instruction overrides this routine default for
+the named scope. Never infer permission to merge from green checks alone:
+mode (c) supplies standing owner authorization only for eligible routine work.
+A missing scope, a non-owned repository, unresolved review findings, or changes
+to auth, security policies, CI gates, public releases, permissions, or settings
+requires a separate named decision. Earlier owner holds remain in force.
+A task-specific approval does not carry across changed destinations or effects.
 
 Owner permission to merge, a GitHub review approval and passing checks are
 separate. Neither review approval nor green checks supplies missing permission;

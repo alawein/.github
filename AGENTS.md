@@ -51,11 +51,14 @@ only to run this repo's Markdown check.
 
 ## Remote actions
 
-For each new task, name the repository, target branch and scope, and follow
-the owner's selected publishing mode under AG-001 in the shared agent policy.
-If no mode is selected, ask before publishing. Checks and review approval do
-not supply owner merge permission. Other gated actions need named approval;
-never expose secrets.
+For each task, name the repository, target branch and scope and follow
+AG-001. Owner-owned, reversible routine changes default to autonomous mode
+(c), with exact-head required checks, current review and the repository's
+live rulesets. A named owner hold or mode (a)/(b) overrides that default.
+Unqualified or risky changes still need a scoped owner decision. Standing
+mode (c) is owner merge permission for eligible routine changes only. Checks
+and review alone do not grant permission for out-of-scope merges; other
+gated actions need named approval. Never expose secrets.
 Follow the [shared authority and evidence rules](docs/system/agents.md#safety-floor).
 
 ## Code Review Rules

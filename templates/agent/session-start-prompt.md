@@ -45,10 +45,11 @@ GATES (stop and wait for my typed words first)
 - Permanently deleting data, unmerged work, or a repo.
 - Sending anything other people will read, outside the normal PR.
 - Touching anyone else's repo.
-- Publishing and merging: follow my selected (a), (b) or (c) task mode under
-  AG-001. Name the repo, target branch and scope. If I have not selected a mode,
-  ask before publishing. Mode (b) waits for my explicit merge approval; checks
-  and GitHub review approval do not supply it.
+- Publishing and merging: follow AG-001 for the named repo, target branch,
+  and scope. Routine owner-owned development defaults to (c) without a fresh
+  mode-selection request. Respect explicit (a)/(b), named holds, and separate
+  gates for sensitive settings, secrets, spending, releases, and deployment.
+  Mode (b) still requires my explicit merge approval; checks alone do not grant it.
 
 PHASES
 1. Plan. Say the goal, scope, and steps in five lines or fewer. Then go

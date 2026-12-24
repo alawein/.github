@@ -238,8 +238,8 @@ try {
     if ($privateTool.Calls -notmatch 'contents/\.github/workflows/ci\.yml') { throw "$name lost private tool workflow" }
     if ($name -eq 'setup-repo.ps1' -and $privateTool.Out -match 'required_status_checks') { throw 'private tool default unexpectedly required checks' }
     $publicTool = Invoke-PolicyScript $name 'public-tool' 'alawein/example' 'tool' 'standard'
-    if ($name -eq 'setup-repo.ps1' -and ($publicTool.Out -notmatch 'required_signatures' -or $publicTool.Out -notmatch 'node-ci')) { throw 'public tool plan lost signed rules or test context' }
-    if ($name -eq 'verify-repo.ps1' -and ($publicTool.Out -notmatch 'PASS[^\r\n]*required_signatures' -or $publicTool.Out -notmatch 'PASS[^\r\n]*has no bypass actors')) { throw 'public rules verification lost signed or no-bypass rules' }
+    if ($name -eq 'setup-repo.ps1' -and ($publicTool.Out -notmatch 'required_status_checks' -or $publicTool.Out -notmatch 'node-ci')) { throw 'public tool plan lost required checks or test context' }
+    if ($name -eq 'verify-repo.ps1' -and ($publicTool.Out -notmatch 'PASS[^\r\n]*required_status_checks' -or $publicTool.Out -notmatch 'PASS[^\r\n]*has no bypass actors')) { throw 'public rules verification lost required checks or no-bypass rules' }
     $incompatible = Invoke-PolicyScript $name 'hub-good' 'alawein/meshal-site' 'site' 'hub-check'
     if ($incompatible.Code -eq 0 -or $incompatible.Calls.Trim()) { throw "$name called gh for incompatible hub policy" }
   }

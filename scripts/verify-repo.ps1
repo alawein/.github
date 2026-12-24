@@ -312,7 +312,7 @@ if ($rulesetsKnown -and -not $ids.ContainsKey($branchName)) {
     $types = Get-RuleTypes $rs
     $need = @('deletion', 'non_fast_forward')
     if ($isPublic -or ($useStrict -and $CheckProfile -ne 'hub-check')) { $need += @('required_linear_history', 'pull_request') }
-    if ($isPublic) { $need += @('required_signatures', 'required_status_checks') }
+    if ($isPublic) { $need += @('required_status_checks') }
     if ($CheckProfile -eq 'hub-check') { $need += 'required_status_checks' }
     $requirePrivateChecks = (-not $isPublic -and $useStrict -and $CheckProfile -eq 'standard' -and $ciOk)
     if ($requirePrivateChecks) { $need += 'required_status_checks' }

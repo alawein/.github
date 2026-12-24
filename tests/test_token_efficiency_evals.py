@@ -78,6 +78,13 @@ class AgentActionEvals(unittest.TestCase):
         for required in checklist["must"]:
             self.assertRegex(combined, required["pattern"], msg=required["reason"])
 
+    def test_session_start_keeps_standing_routine_delivery_without_reapproval(self):
+        prompt = read("templates/agent/session-start-prompt.md")
+        self.assertIn("defaults to (c)", prompt)
+        self.assertNotIn("If I have not selected a mode", prompt)
+        self.assertIn("named holds", prompt)
+        self.assertIn("explicit merge approval", prompt)
+
     def test_safety_floor_and_rv001_still_reachable(self):
         agents_root = read("AGENTS.md")
         self.assertIn("agents.md#safety-floor", agents_root)

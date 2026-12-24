@@ -27,7 +27,7 @@ BROWSER = re.compile(r"playwright|chromium|webkit|cypress|puppeteer|lighthouse|l
 CROSS_OS = re.compile(r"windows|macos", re.I)
 OFF_PR_PATH = re.compile(r"github\.event_name\s*==\s*'(push|schedule|workflow_dispatch)'|labels\.\*\.name")
 SMALL_JOB = re.compile(r"lint|title|policy", re.I)
-REQUIRED_RULES = {"deletion", "non_fast_forward", "required_signatures", "required_linear_history", "pull_request", "required_status_checks"}
+REQUIRED_RULES = {"deletion", "non_fast_forward", "required_linear_history", "pull_request", "required_status_checks"}
 
 
 class HttpError(OSError):

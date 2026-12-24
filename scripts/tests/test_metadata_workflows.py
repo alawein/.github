@@ -9,8 +9,8 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-AUDIT_SOURCE_SHA = "892abca2428bc5192f6bda6de210bd5447a46bde"
-AUDIT_SOURCE_HASH = "6ed5fa175f5bf69fb2836414a824d1b3f03da9b08515a23094505c2ba5e094fa"
+AUDIT_SOURCE_SHA = "cd78f9cc13ce4cc644c7bfcde8ee142f565ac7d1"
+AUDIT_SOURCE_HASH = "c26f070adacc63503cee4afbf3c4f43bb5478c6a67457c0488d92d30d4b6ba37"
 KIT_SHA = "cc3b595f8e9e92a9ed6fc63b3be177cc8a571965"
 BASH = (str(Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git/bin/bash.exe")
         if os.name == "nt" else shutil.which("bash"))
