@@ -520,16 +520,17 @@ existing dependency policy. Publish the preset before its consumers and activate
 the integration only within the named publishing and account-access scope.
 
 Renovate uses normal house branches and the required PR evidence sections.
-Every update requires explicit owner merge. Checks, independent review, and
-hosted auto-merge settings do not substitute for that approval. Workflow,
-container, schema, signing, and selected build-tool updates keep digest pins and
-stay manual. Patch, minor, major, pin, digest, unknown, failed, and skipped
-results never auto-merge. Local configuration does not prove hosted activation.
+Agents may merge routine patch or minor dependency PRs under mode (c) only after
+reviewing the release notes, lockfile, install scripts and dependency provenance,
+with all required checks passing on the exact head. Breaking, new-maintainer,
+new-script, workflow, container, schema, signing and selected build-tool changes
+remain separately reviewed and owner-gated. A failed, missing or skipped required
+check never authorizes a merge. Local configuration does not prove hosted activation.
 
-The exported preset and kit `renovate.json` keep Renovate `automerge` off for
-every update type. Zero required approvals, a green check list, or enabling
-repository auto-merge does not grant merge permission. Activating update PRs and
-any later owner-authorized merge remain separate outcomes.
+The exported preset and kit `renovate.json` keep Renovate's own unattended
+`automerge` off; that is distinct from an agent's authorized mode (c) merge
+after reviewing an individual update. Enabling GitHub auto-merge never waives
+required checks, reviews or a repository-specific risk hold.
 
 - Review release notes and the lockfile diff, including changed install scripts
   and new transitive dependencies; run affected consumer checks before promoting
@@ -552,8 +553,9 @@ any later owner-authorized merge remain separate outcomes.
 ### Review a bump
 
 1. Patch or minor group: read the PR's release notes summary and the lockfile
-   diff. Look for new packages that were not there before. After checks and
-   current review, wait for explicit owner merge approval for that update.
+   diff. Look for new packages that were not there before. If no material
+   security, compatibility, or provenance change is found, mode (c) may merge
+   after checks and current review. Otherwise escalate to the owner.
 2. Major: read the release notes for breaking changes. Run the app or the
    tests locally. Check that the preview works. Merge alone, not with others,
    and only after explicit owner merge approval.
@@ -561,9 +563,11 @@ any later owner-authorized merge remain separate outcomes.
    stop and look at the package's page before merging.
 4. Stuck for a week: propose closure or a documented pin for owner approval.
 
-Decision: an update never grants merge permission. Each update needs checks,
-current review, and explicit owner merge approval for its scope. Green checks,
-review activation, and auto-merge configuration do not replace that approval.
+Decision: an update never grants merge permission merely by existing. Mode
+(c) supplies standing owner authority for eligible routine dependency work
+after current review and passing required checks. Other updates require
+specific owner authorization. Green checks and auto-merge settings cannot
+override a risk hold.
 
 ## Security baseline
 
