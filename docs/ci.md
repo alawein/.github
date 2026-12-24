@@ -433,7 +433,6 @@ Remaining `ubuntu-24.04` exceptions:
 | `python-ci` | `.github/workflows/python-ci.yml` (default `runner`; forks forced) | `ubuntu-24.04` |
 | hygiene `audit` | `.github/workflows/hygiene.yml` | `ubuntu-24.04` |
 | Claude `review` | `.github/workflows/claude-review.yml` | `ubuntu-24.04` |
-| `pr-policy` producer `check` | `.github/workflows/pr-policy.yml` | `ubuntu-24.04` |
 
 ## Pin policy
 
