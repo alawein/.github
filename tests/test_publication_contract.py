@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import unittest
@@ -25,6 +26,18 @@ CLAUDE_CALLER_PIN = "659e41da34df2ab853ab279408804d8e94d05af9"
 
 
 class PublicationContractTests(unittest.TestCase):
+    def test_public_template_allows_api_commits_without_losing_branch_checks(self):
+        config = json.loads((ROOT / "rulesets/main-public.json").read_text(encoding="utf-8"))
+        names = {rule["type"] for rule in config["rules"]}
+        self.assertNotIn("required_signatures", names)
+        self.assertGreaterEqual(
+            names,
+            {"deletion", "non_fast_forward", "required_linear_history",
+             "pull_request", "required_status_checks"},
+        )
+        checks = next(rule for rule in config["rules"] if rule["type"] == "required_status_checks")
+        self.assertIn({"context": "pr-title"}, checks["parameters"]["required_status_checks"])
+
     def test_offline_publication_contract_passes(self):
         code = pub.run(remote=False)
         self.assertEqual(code, 0)
