@@ -38,6 +38,14 @@ class PublicationContractTests(unittest.TestCase):
         checks = next(rule for rule in config["rules"] if rule["type"] == "required_status_checks")
         self.assertIn({"context": "pr-title"}, checks["parameters"]["required_status_checks"])
 
+    def test_generated_renovate_copy_explains_scoped_autonomy(self):
+        preset = json.loads((ROOT / "default.json").read_text(encoding="utf-8"))
+        self.assertFalse(preset["automerge"])
+        self.assertFalse(preset["platformAutomerge"])
+        self.assertTrue(all(rule["automerge"] is False for rule in preset["packageRules"]))
+        self.assertIn("Mode (c)", preset["prBodyTemplate"])
+        self.assertNotIn("every update needs explicit owner merge", preset["prBodyTemplate"])
+
     def test_offline_publication_contract_passes(self):
         code = pub.run(remote=False)
         self.assertEqual(code, 0)
