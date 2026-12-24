@@ -216,11 +216,11 @@ class HygieneTests(unittest.TestCase):
     def test_false_classic_flags_are_absent_but_missing_flags_are_unknown(self):
         self.data[ROOT + "/rules/branches/main?per_page=100&page=1"] = []
         self.data[ROOT + "/branches/main/protection"] = classic_fixture()
-        self.data[ROOT + "/branches/main/protection"]["required_signatures"]["enabled"] = False
+        self.data[ROOT + "/branches/main/protection"]["required_linear_history"]["enabled"] = False
         result = self.audit(self.fetch, REPO)
         self.assertEqual(result["status"], "WARN")
-        self.assertTrue(any("required_signatures" in f for f in result["findings"]))
-        del self.data[ROOT + "/branches/main/protection"]["required_signatures"]
+        self.assertTrue(any("required_linear_history" in f for f in result["findings"]))
+        del self.data[ROOT + "/branches/main/protection"]["required_linear_history"]
         self.assertEqual(self.audit(self.fetch, REPO)["status"], "UNKNOWN")
 
     def test_ruleset_producer_identity_is_source_labeled(self):
@@ -300,10 +300,10 @@ class HygieneTests(unittest.TestCase):
     def test_ruleset_gap_with_unverifiable_classic_is_not_a_pass(self):
         self.limit_token()
         rules = self.data[ROOT + "/rules/branches/main?per_page=100&page=1"]
-        rules[:] = [rule for rule in rules if rule["type"] != "required_signatures"]
+        rules[:] = [rule for rule in rules if rule["type"] != "required_linear_history"]
         result = self.audit(self.fetch, REPO, token_limited=True)
         self.assertEqual(result["status"], "LIMITED")
-        self.assertTrue(any("required_signatures" in item for item in result["unverifiable"]))
+        self.assertTrue(any("required_linear_history" in item for item in result["unverifiable"]))
         self.assertFalse(any("Missing effective" in finding for finding in result["findings"]))
 
     def test_token_limited_accepts_only_permission_denials(self):
