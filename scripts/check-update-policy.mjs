@@ -73,7 +73,7 @@ assert.equal(unversionedBranch, 'chore/deps-scope-nested-package', 'Non-semver u
 const body = compile(preset.prBodyTemplate, {
   table: '| Package | Change |\n| --- | --- |\n| Example | 1.0.0 to 1.0.1 |',
 }, false); // Match Renovate's PR-body renderer; these are body-section variables.
-assert.match(body, /Mode \\(c\\).*eligible routine patch\\/minor updates/,
+assert.match(body, /Mode \(c\).*eligible routine patch\/minor updates/,
   'Generated PR body must name scoped reviewed agent-merge eligibility');
 assert.match(body, /Other updates need specific owner authorization/,
   'Nonroutine updates must keep their owner authorization boundary');
