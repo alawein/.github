@@ -163,8 +163,8 @@ First Monday of each quarter, also:
      --output <file>` for each one, with `GH_TOKEN` set. It replaces `<file>`.
      Add `--default-branch <name>` where the branch is not `main`.
   2. Archived repos: `pwsh scripts/audit-archive.ps1 -Owner alawein-archive`.
-  3. Repo registry: in a MAIOS checkout, `python scripts/repos_sync.py --diff`
-     and `python scripts/repo_registry.py --check --online`.
+  3. Repo registry: run `repos_sync.py --diff` and
+     `repo_registry.py --check --online` from its tools folder.
   4. Portfolio database: compare each row's status, repo path, review date, and
      live site with the registry and GitHub.
   5. Write the result in the log. Fix mismatches only after the owner agrees.
