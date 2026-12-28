@@ -158,6 +158,16 @@ First Monday of each quarter, also:
 - Restore one repo from its backup and run its tests.
 - Review authorized apps and GitHub Apps.
 - Archive repos you no longer touch.
+- Audit the portfolio. Every step only reads:
+  1. Active repos: `python scripts/audit-hygiene.py --repository <owner/name>
+     --output <file>` for each one, with `GH_TOKEN` set. Add `--default-branch`
+     where it is not `main`.
+  2. Archived repos: `pwsh scripts/audit-archive.ps1 -Owner alawein-archive`.
+  3. Repo registry: in a MAIOS checkout, `python scripts/repos_sync.py --diff`
+     and `python scripts/repo_registry.py --check --online`.
+  4. Portfolio database: compare each row's status, repo path, review date, and
+     live site with the registry and GitHub.
+  5. Write the result in the log. Fix mismatches only after the owner agrees.
 
 ## Definition of done
 
