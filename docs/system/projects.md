@@ -158,10 +158,10 @@ First Monday of each quarter, also:
 - Restore one repo from its backup and run its tests.
 - Review authorized apps and GitHub Apps.
 - Archive repos you no longer touch.
-- Audit the portfolio. Every step only reads:
+- Audit the portfolio. No step changes a repo:
   1. Active repos: `python scripts/audit-hygiene.py --repository <owner/name>
-     --output <file>` for each one, with `GH_TOKEN` set. Add `--default-branch`
-     where it is not `main`.
+     --output <file>` for each one, with `GH_TOKEN` set. It replaces `<file>`.
+     Add `--default-branch <name>` where the branch is not `main`.
   2. Archived repos: `pwsh scripts/audit-archive.ps1 -Owner alawein-archive`.
   3. Repo registry: in a MAIOS checkout, `python scripts/repos_sync.py --diff`
      and `python scripts/repo_registry.py --check --online`.
